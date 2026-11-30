@@ -4,14 +4,14 @@
     {
       "name": "Master — Entertainment",
       "target": "master",
-      "version": "1.0",
+      "version": "1.1",
       "chip": "ESP32-S3",
       "files": [ { "path": "master/Master_Entertainment.bin", "offset": "0x0" } ]
     },
     {
       "name": "Master — Professional",
       "target": "master",
-      "version": "1.0",
+      "version": "1.1",
       "chip": "ESP32-S3",
       "files": [ { "path": "master/Master_Professional.bin", "offset": "0x0" } ]
     }
