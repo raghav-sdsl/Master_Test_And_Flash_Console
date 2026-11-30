@@ -1,0 +1,19 @@
+{
+  "_comment": "Master controller builds the flasher offers. Drop the merged .bin files in firmware/master/ (idf.py merge-bin, flashed at 0x0) and bump version when you replace one. chip is checked against the connected board.",
+  "firmwares": [
+    {
+      "name": "Master — Entertainment",
+      "target": "master",
+      "version": "1.0",
+      "chip": "ESP32-S3",
+      "files": [ { "path": "master/Master-Entertainment.bin", "offset": "0x0" } ]
+    },
+    {
+      "name": "Master — Professional",
+      "target": "master",
+      "version": "1.0",
+      "chip": "ESP32-S3",
+      "files": [ { "path": "master/Master-Professional.bin", "offset": "0x0" } ]
+    }
+  ]
+}
