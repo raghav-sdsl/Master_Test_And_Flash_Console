@@ -148,6 +148,52 @@
   .lt-tile.act .lt-v{color:var(--accent)}
   .lt-bar{height:6px;border-radius:4px;background:var(--screen);border:1px solid var(--edge);margin-top:9px;overflow:hidden}
   .lt-bar>div{height:100%;width:0;background:var(--accent);transition:width .2s}
+
+    /* ===== Scoring lane: standalone AutoScoring pitch (ported, scoped to .lanewrap) ===== */
+    .lanewrap{overflow:auto;padding:10px;max-height:62vh}
+    .lanewrap .lane{display:flex;gap:9px;align-items:stretch;width:max-content}
+    .lanewrap .lane.fit{width:100%;min-width:0}
+    .lanewrap .sidecol{display:flex;flex-direction:column;flex-shrink:0;width:18px}
+    .lanewrap .sidecol .hd{height:34px}
+    .lanewrap .sidecol .band{flex:1;display:flex;align-items:center;justify-content:center}
+    .lanewrap .sidecol .band.ctr{flex:0 0 42px}
+    .lanewrap .slbl{writing-mode:vertical-rl;transform:rotate(180deg);font-size:8px;font-weight:800;letter-spacing:1.5px}
+    .lanewrap .slbl.off{color:#4aa8ff}.lanewrap .slbl.leg{color:#e6a93a}
+    .lanewrap .lane.fit .zone{flex:1 1 0;min-width:0}
+    .lanewrap .zone{flex:0 0 auto;width:150px;display:flex;flex-direction:column;border:1.5px solid #2f3f4b;border-radius:12px;overflow:hidden;background:#0f151c}
+    .lanewrap .zone .zhd{text-align:center;padding:5px;background:var(--panel2);border-bottom:1px solid var(--edge)}
+    .lanewrap .zone .zhd .z{font-weight:800;font-size:12px;color:var(--ink-b)}
+    .lanewrap .zone .zhd .r{font-size:9px;color:var(--dim);margin-top:1px}
+    .lanewrap .lane.fit .zone .zhd .r{display:none}
+    .lanewrap .zband{flex:1;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:5px;padding:5px 3px;min-height:40px}
+    .lanewrap .zband.off{background:rgba(74,168,240,.06)}.lanewrap .zband.leg{background:rgba(230,169,58,.06)}
+    .lanewrap .zband.ctr{flex:0 0 42px;min-height:42px;border-top:1px dashed var(--edge);border-bottom:1px dashed var(--edge)}
+    .lanewrap .nd{display:flex;flex-direction:row;align-items:center;gap:4px;min-width:0;padding:0;border:0;background:none}
+    .lanewrap .nd .mk{width:32px;height:32px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;border:2px solid #2f3f4b;background:var(--panel);color:var(--ink-b);transition:.15s;flex-shrink:0}
+    .lanewrap .nd.off .mk{border-color:#4aa8ff;color:#d6ecff}.lanewrap .nd.leg .mk{border-color:#e6a93a;color:#ffedcb}.lanewrap .nd.ctr .mk{border-color:#10c9a6;color:#c9f6e6}
+    .lanewrap .nd.round .mk{border-radius:50%}.lanewrap .nd.board .mk{border-radius:7px;border-style:dashed}
+    .lanewrap .nd .runs{font-size:9px;font-weight:800;color:var(--dim);white-space:nowrap}
+    .lanewrap .nd.off .runs{color:#4aa8ff}.lanewrap .nd.leg .runs{color:#e6a93a}.lanewrap .nd.ctr .runs{color:#10c9a6}
+    .lanewrap .nd.tap{cursor:pointer}.lanewrap .nd.tap:active .mk{transform:scale(.9)}
+    .lanewrap .nd.glow .mk{box-shadow:0 0 0 3px rgba(16,201,166,.14)}
+    .lanewrap .nd.sel .mk{border-color:#10c9a6;box-shadow:0 0 0 2px rgba(16,201,166,.55)}
+    .lanewrap .nd.win .mk{background:linear-gradient(135deg,#10c9a6,#2fd3b0);border-color:#10c9a6;color:#06231c;animation:lnwin .5s ease-in-out 5}
+    @keyframes lnwin{50%{box-shadow:0 0 0 12px rgba(16,201,166,.4)}}
+    .lanewrap .nd.spur .mk{animation:lnspur .4s ease 2}
+    @keyframes lnspur{50%{border-color:#e6a93a;box-shadow:0 0 0 6px rgba(230,169,58,.3)}}
+    /* ---- lane editor extras ---- */
+    .lanewrap .zone{position:relative}
+    .lanewrap .zone.dim{opacity:.34;border-style:dashed}
+    .lanewrap .zone.pick{cursor:pointer}
+    .lanewrap .zone .tag{position:absolute;top:5px;right:7px;font-size:9px;font-weight:800;color:#10c9a6}
+    .lanewrap .zone.dim .tag{color:#4a5a66}
+    .lanewrap .zone .lock{position:absolute;top:5px;right:7px;font-size:8px;color:#4a5a66}
+    .lanewrap .chips{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;align-items:center;padding:5px;border-bottom:1px solid var(--edge);background:#0f151c}
+    .lanewrap .chipx{font-size:9px;font-weight:700;padding:3px 8px;border-radius:999px;border:1px solid var(--edge);color:var(--dim);cursor:pointer}
+    .lanewrap .chipx.on{background:#10c9a6;border-color:#10c9a6;color:#06231c}
+    .lanewrap .chipx.mv{border-style:dashed;color:#10c9a6;border-color:#10c9a6}
+    .lanewrap .chips.bd .bdl{font-size:8px;font-weight:800;color:var(--dim);letter-spacing:.3px;margin-right:2px}
+    .lanewrap .empty{display:flex;align-items:center;justify-content:center;min-height:120px;color:var(--dim);text-align:center;padding:24px}
 </style>
 </head>
 <body>
@@ -178,6 +224,7 @@
     <button data-tab="pid">PID Tune</button>
     <button data-tab="score">Scoring</button>
     <button data-tab="nodes">Nodes</button>
+    <button data-tab="lane">Lane</button>
     <button data-tab="loop">Loop test</button>
     <button data-tab="aloop">Actuator loop</button>
     <button data-tab="flash">Flash</button>
@@ -619,6 +666,25 @@
         <div class="card wide">
           <h2>Feedback trace <span class="muted" id="pid_plotmode">— idle</span></h2>
           <div class="b"><canvas id="pid_plot" width="900" height="260" style="width:100%;height:260px;background:var(--screen,#0b0e13);border:1px solid var(--edge);border-radius:6px;display:block"></canvas></div>
+        </div>
+      </div>
+      <div class="pane" id="pane-lane">
+        <div class="card wide">
+          <h2>Lane editor <button class="sm" id="lane_edit_btn"><span id="lane_editlbl">Edit lane</span></button>
+            <span class="muted">pick zones, place target boards 9/10, choose net / board / poly</span></h2>
+          <div class="b">
+            <div id="lane_edit" class="lanewrap"></div>
+            <div class="muted" style="margin-top:8px">In <b>Edit lane</b>: tap a zone to add/remove it (Zone A &amp; F are always on); on Zone D/E pick where boards 9·10 sit and their run value; on Zone F toggle the poly node. Selections persist in this browser and ride along when you Export a layout. This is the console's view — use <b>Set board</b> on the Scoring tab to push the 9/10 placement to the machine.</div>
+          </div>
+        </div>
+        <div class="card wide">
+          <h2>Layout <span class="muted">name + master MAC + board + selected zones</span></h2>
+          <div class="b">
+            <div class="row"><label class="f">lane name</label><input id="sc_layname" placeholder="e.g. Court 1" style="width:200px"></div>
+            <div class="row"><label class="f">master MAC</label><input id="sc_laymac" placeholder="AA:BB:CC:DD:EE:FF" style="width:200px"><button class="sm" id="sc_laymacget">From machine</button></div>
+            <div class="row"><button class="p sm" id="sc_layexport">Export layout</button><button class="sm" id="sc_layimport">Import layout</button>
+              <input type="file" id="sc_layfile" accept=".json,application/json" style="display:none"><span class="muted">saved as a .json file; kept in this browser too</span></div>
+          </div>
         </div>
       </div>
       <div class="pane" id="pane-flash">
@@ -1598,6 +1664,8 @@ $("flBtn")&&($("flBtn").onclick=flashRun);
 $("flErase")&&($("flErase").onclick=()=>{const on=$("flErase").classList.toggle("on");$("flErase").textContent="erase all: "+(on?"on":"off");});
 $("flWch")&&($("flWch").onclick=()=>{const on=$("flWch").classList.toggle("on");$("flWch").textContent="WCH reset: "+(on?"on":"off");});
 { const _ft=document.querySelector('#tabs button[data-tab="flash"]'); if(_ft) _ft.addEventListener("click",loadFirmwareList); }
+$("lane_edit_btn")&&($("lane_edit_btn").onclick=()=>{ editMode=!editMode; if(!editMode)saveLane(); renderAllLanes(); });
+{ const _lt=document.querySelector('#tabs button[data-tab="lane"]'); if(_lt) _lt.addEventListener("click",renderAllLanes); }
 
 con("sys","SD_MasterController console. Pick transport, Connect, then Set TEST to enable motion + pokes.");
 
@@ -1753,33 +1821,147 @@ con("sys","Chrome/Edge, opened locally. Heartbeat ping keeps the host-link watch
 /*  SCORING + NODE PROVISIONING                                      */
 /* ================================================================= */
 const LANE=[
-  {z:'F',name:'Machine Room (4/6)',nodes:[{id:13,cap:'Off 4R',sh:'board'},{id:15,cap:'Off 6R',sh:'board'},{id:17,cap:'Poly 4R',sh:'board'},{id:14,cap:'Leg 4R',sh:'board'},{id:16,cap:'Leg 6R',sh:'board'}]},
-  {z:'E',name:'Zone E (3)',nodes:[{id:11,cap:'Off 3R',sh:'round'},{id:12,cap:'Leg 3R',sh:'round'}]},
-  {z:'D',name:'Zone D (3)',nodes:[{id:7,cap:'Off 3R',sh:'round'},{id:8,cap:'Leg 3R',sh:'round'},{id:9,cap:'Off board',sh:'board'},{id:10,cap:'Leg board',sh:'board'}]},
-  {z:'C',name:'Zone C (2)',nodes:[{id:5,cap:'Off 2R',sh:'round'},{id:6,cap:'Leg 2R',sh:'round'}]},
-  {z:'B',name:'Zone B (1)',nodes:[{id:3,cap:'Off 1R',sh:'round'},{id:4,cap:'Leg 1R',sh:'round'}]},
-  {z:'A',name:'Batting Cage',nodes:[{id:1,cap:'Stump',sh:'board'},{id:2,cap:'Back net',sh:'round'}]},
+  {z:'F',name:'Machine Room',runs:'4/6',always:true,nodes:[
+    {id:13,cap:'Off 4R',side:'off',shape:'board',runs:'4'},
+    {id:15,cap:'Off 6R',side:'off',shape:'board',runs:'6'},
+    {id:17,cap:'Poly 4R',side:'center',shape:'board',grp:'poly',runs:'4'},
+    {id:14,cap:'Leg 4R',side:'leg',shape:'board',runs:'4'},
+    {id:16,cap:'Leg 6R',side:'leg',shape:'board',runs:'6'} ]},
+  {z:'E',name:'Zone E',runs:'3',nodes:[
+    {id:11,cap:'Off 3R',side:'off',shape:'round',runs:'3'},
+    {id:12,cap:'Leg 3R',side:'leg',shape:'round',runs:'3'} ]},
+  {z:'D',name:'Zone D',runs:'3',nodes:[
+    {id:7,cap:'Off 3R',side:'off',shape:'round',runs:'3'},
+    {id:8,cap:'Leg 3R',side:'leg',shape:'round',runs:'3'} ]},
+  {z:'C',name:'Zone C',runs:'2',nodes:[
+    {id:5,cap:'Off 2R',side:'off',shape:'round',runs:'2'},
+    {id:6,cap:'Leg 2R',side:'leg',shape:'round',runs:'2'} ]},
+  {z:'B',name:'Zone B',runs:'1',nodes:[
+    {id:3,cap:'Off 1R',side:'off',shape:'round',runs:'1'},
+    {id:4,cap:'Leg 1R',side:'leg',shape:'round',runs:'1'} ]},
+  {z:'A',name:'Batting Cage',runs:'stumps',always:true,nodes:[
+    {id:1,cap:'Stump',side:'center',shape:'board',runs:'W'},
+    {id:2,cap:'Back net',side:'center',shape:'round',runs:'0'} ]},
 ];
+/* ---- Lane editor state (persisted in this browser) ----
+ * laneSel: which zones are shown; dChoice: net/board/both for a board zone;
+ * f16: show the poly node; boardCfg: where boards 9/10 sit (local display -- the
+ * machine scores 9/10 by its firmware; push with Set board). */
+const BOARD_ZONES=['D','E'];
+const LS=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v;}catch(_){return d;}};
+let boardCfg=(()=>{try{const v=JSON.parse(localStorage.getItem('sdmc_boardcfg'));if(v&&BOARD_ZONES.includes(v.zone)&&(v.runs==='3'||v.runs==='4'))return v;}catch(_){}return{zone:'D',runs:'3'};})();
+let laneSel=(()=>{try{return JSON.parse(localStorage.getItem('sdmc_lanesel'))||null;}catch(_){return null;}})()||{A:true,B:true,C:true,D:true,E:true,F:true};
+let dChoice=LS('sdmc_dchoice','both');
+let f16=LS('sdmc_f16','1')==='1';
+let editMode=false;
+const RUNS={};
+function placeBoards(){
+  /* Drop 9/10 wherever they were, then insert them in the configured zone and tag
+   * the net nodes there, so the net/board filter can tell them apart. */
+  for(const z of LANE){
+    if(!BOARD_ZONES.includes(z.z))continue;
+    z.nodes=z.nodes.filter(n=>n.id!==9&&n.id!==10);
+    const here=z.z===boardCfg.zone; z.hasBoards=here;
+    for(const n of z.nodes){ if(here)n.grp='net'; else delete n.grp; }
+    if(here){
+      z.nodes.push({id:9, cap:'Off board '+boardCfg.runs+'R',side:'off',shape:'board',grp:'board',runs:boardCfg.runs});
+      z.nodes.push({id:10,cap:'Leg board '+boardCfg.runs+'R',side:'leg',shape:'board',grp:'board',runs:boardCfg.runs});
+    }
+  }
+  for(const k in RUNS)delete RUNS[k];
+  for(const z of LANE)for(const n of z.nodes)RUNS[n.id]=n.runs;
+}
+placeBoards();
+function saveLane(){try{localStorage.setItem('sdmc_lanesel',JSON.stringify(laneSel));localStorage.setItem('sdmc_dchoice',dChoice);localStorage.setItem('sdmc_f16',f16?'1':'0');}catch(_){}}
+function saveBoardCfg(){try{localStorage.setItem('sdmc_boardcfg',JSON.stringify(boardCfg));}catch(_){}}
+/* Whether a node passes the current net/board/poly filter. */
+function dAllowed(n){ if(!n.grp)return true; if(n.grp==='poly')return f16; if(dChoice==='both')return true; return n.grp===dChoice; }
+function runLabel(id){ const r=RUNS[id]; return r==='W'?'OUT':r==='0'?'DOT':(r+'R'); }
+/* Move boards 9/10 to a zone/runs (local display); reveal that zone, persist, redraw. */
+function setBoardCfg(zone,runs){
+  const moved=zone!==boardCfg.zone;
+  boardCfg={zone,runs}; placeBoards(); if(moved)laneSel[zone]=true;
+  if($("sc_bzone"))$("sc_bzone").value=boardCfg.zone; if($("sc_bruns"))$("sc_bruns").value=boardCfg.runs;
+  saveLane(); saveBoardCfg(); renderAllLanes();
+}
 const runLabel2=r=>r<0?"OUT":r===0?"DOT":r+"R";
 const macStr=d=>Array.from(d.slice(0,6)).map(b=>b.toString(16).padStart(2,"0").toUpperCase()).join(":");
 const BOARD_IDS=[1,9,10,13,14,15,16,17];
 const npSleep=ms=>new Promise(r=>setTimeout(r,ms));
 const scNodeHealth={};   /* id -> {batt,chg,rssi,online,seen} */
 
-function renderLane(hostId,onClick){
-  const host=$(hostId); if(!host)return; host.replaceChildren();
-  for(const z of LANE){
-    const row=document.createElement("div"); row.className="lanezone";
-    row.innerHTML=`<span class="zl">${z.z} · ${z.name}</span>`;
-    for(const n of z.nodes){
-      const nd=document.createElement("div"); nd.className="nd"+(n.sh==="board"?" board":""); nd.dataset.id=n.id;
-      nd.innerHTML=`<span class="ndid">${n.id}</span><span>${n.cap}</span>`;
-      if(onClick) nd.onclick=()=>onClick(n);
-      row.appendChild(nd);
-    }
-    host.appendChild(row);
+function renderLane(hostId,opts){
+  /* One renderer, three uses via opts: {edit} = Lane-tab editor (pick zones /
+   * place boards / net-board-poly); {glow,fit} = read-only score pitch; {interactive,
+   * onClick,fit} = node picking for provisioning. Tiles keep data-id so laneGlow and
+   * provPick selection work unchanged. */
+  opts=opts||{};
+  const host=$(hostId); if(!host)return;
+  host.className="lanewrap"+(opts.fit?" fit":""); host.replaceChildren();
+  const anySel=LANE.some(z=>z.always||laneSel[z.z]);
+  if(!opts.edit && !anySel){
+    const e=document.createElement("div"); e.className="empty";
+    e.textContent="No zones selected — open the Lane tab and tap Edit lane to pick zones.";
+    host.append(e); return;
   }
+  const lane=document.createElement("div"); lane.className="lane"+(opts.fit?" fit":"");
+  const side=document.createElement("div"); side.className="sidecol";
+  side.innerHTML='<div class="hd"></div><div class="band"><span class="slbl off">OFF&nbsp;SIDE</span></div><div class="band ctr"></div><div class="band"><span class="slbl leg">LEG&nbsp;SIDE</span></div>';
+  lane.append(side);
+  for(const z of LANE){
+    const on=z.always?true:!!laneSel[z.z];
+    if(!opts.edit && !on) continue;
+    const col=document.createElement("div"); col.className="zone"+(on?"":" dim")+(opts.edit&&!z.always?" pick":"");
+    if(opts.edit&&!z.always) col.onclick=()=>{ laneSel[z.z]=!laneSel[z.z]; saveLane(); renderAllLanes(); };
+    const hd=document.createElement("div"); hd.className="zhd"; hd.innerHTML=`<div class="z">Zone ${z.z}</div><div class="r">${z.name} · ${z.runs}</div>`; col.append(hd);
+    col.insertAdjacentHTML("beforeend", z.always?'<div class="lock">on</div>':`<div class="tag">${on?"\u2713":"add"}</div>`);
+    if(opts.edit && z.hasBoards && on){
+      const ch=document.createElement("div"); ch.className="chips";
+      [["net","Net"],["board","Board"],["both","Both"]].forEach(([v,l])=>{ const c=document.createElement("span"); c.className="chipx"+(dChoice===v?" on":""); c.textContent=l; c.onclick=ev=>{ev.stopPropagation();dChoice=v;saveLane();renderAllLanes();}; ch.append(c); });
+      col.append(ch);
+    }
+    if(opts.edit && BOARD_ZONES.includes(z.z)){
+      const ch=document.createElement("div"); ch.className="chips bd";
+      ch.insertAdjacentHTML("beforeend",'<span class="bdl">BOARDS 9\u00b710</span>');
+      if(boardCfg.zone===z.z){
+        ["3","4"].forEach(r=>{ const c=document.createElement("span"); c.className="chipx"+(boardCfg.runs===r?" on":""); c.textContent=r+"R"; c.onclick=ev=>{ev.stopPropagation(); if(boardCfg.runs!==r)setBoardCfg(z.z,r);}; ch.append(c); });
+      } else {
+        const c=document.createElement("span"); c.className="chipx mv"; c.textContent="Move here"; c.onclick=ev=>{ev.stopPropagation(); setBoardCfg(z.z,boardCfg.runs);}; ch.append(c);
+      }
+      col.append(ch);
+    }
+    if(opts.edit && z.z==='F'){
+      const ch=document.createElement("div"); ch.className="chips";
+      const c=document.createElement("span"); c.className="chipx"+(f16?" on":""); c.textContent="Poly · Node 17"; c.onclick=ev=>{ev.stopPropagation();f16=!f16;saveLane();renderAllLanes();}; ch.append(c); col.append(ch);
+    }
+    for(const band of ["off","center","leg"]){
+      const b=document.createElement("div"); b.className="zband "+(band==="center"?"ctr":band);
+      for(const n of z.nodes){
+        if(n.side!==band) continue;
+        if(on && !dAllowed(n)) continue;
+        if(opts.edit && !on && !dAllowed(n) && n.grp) continue;
+        const nd=document.createElement("div");
+        nd.className="nd "+(band==="center"?"ctr":band)+" "+n.shape+((opts.interactive&&on)?" tap":"")+((opts.glow&&on)?" glow":"");
+        nd.dataset.id=n.id;
+        nd.innerHTML=`<div class="mk">${n.id}</div><div class="runs">${runLabel(n.id)}</div>`;
+        if(opts.interactive && opts.onClick && on) nd.onclick=()=>opts.onClick(n);
+        b.append(nd);
+      }
+      col.append(b);
+    }
+    lane.append(col);
+  }
+  host.append(lane);
 }
+/* Redraw every lane view (editor, score, provisioning) + node health. */
+function renderAllLanes(){
+  if($("lane_edit")) renderLane("lane_edit",{edit:editMode,interactive:false});
+  renderLane("sc_lane",{glow:true,fit:true});
+  renderLane("np_lane",{interactive:true,onClick:provPick,fit:true});
+  if(typeof renderNodeHealth==="function")renderNodeHealth();
+  const el=$("lane_editlbl"); if(el)el.textContent=editMode?"Done":"Edit lane";
+}
+function laneRerender(){ renderAllLanes(); }
 function laneGlow(id,cls){ const n=document.querySelector(`#sc_lane .nd[data-id="${id}"]`); if(n){ n.classList.add(cls); setTimeout(()=>n.classList.remove(cls), cls==="win"?3000:900); } }
 function laneGlowClear(){ document.querySelectorAll("#sc_lane .nd").forEach(n=>n.classList.remove("win","spur")); }
 function scoreResult(t,c){ const e=$("sc_result"); if(e){ e.textContent=t; e.className="val result "+(c||""); } }
@@ -1787,9 +1969,58 @@ function scoreResult(t,c){ const e=$("sc_result"); if(e){ e.textContent=t; e.cla
 /* ---- scoring over the machine link ---- */
 $("sc_arm").onclick=async()=>{ const r=await req(CMD.SCORE_ARM); if(r&&r.status===0){ scoreResult("Armed — waiting for contact…","armed"); laneGlowClear(); } else con("er","ARM ["+(r?STATUS[r.status]:"timeout")+"] (scoring enabled + rebooted?)"); };
 $("sc_getmac").onclick=async()=>{ const r=await req(CMD.SCORE_MAC); $("sc_mac").textContent="master MAC "+((r&&r.status===0)?macStr(r.data):"[n/a]"); };
-$("sc_getcfg").onclick=async()=>{ const r=await req(CMD.SCORE_GETP); if(r&&r.status===0){ const d=r.data; $("sc_ch").value=d[0]; $("sc_wait").value=rd32(d,1); $("sc_bcount").value=d[5]; $("sc_bon").value=rd16(d,6); $("sc_boff").value=rd16(d,8); } const rb=await req(CMD.SCORE_GETBOARD); if(rb&&rb.status===0){ $("sc_bzone").value=String.fromCharCode(rb.data[0]); $("sc_bruns").value=String(rb.data[1]); } };
+$("sc_getcfg").onclick=async()=>{ const r=await req(CMD.SCORE_GETP); if(r&&r.status===0){ const d=r.data; $("sc_ch").value=d[0]; $("sc_wait").value=rd32(d,1); $("sc_bcount").value=d[5]; $("sc_bon").value=rd16(d,6); $("sc_boff").value=rd16(d,8); } const rb=await req(CMD.SCORE_GETBOARD); if(rb&&rb.status===0){ const z=String.fromCharCode(rb.data[0]), r=String(rb.data[1]); $("sc_bzone").value=z; $("sc_bruns").value=r; if(BOARD_ZONES.includes(z)){ setBoardCfg(z,r); } } };
 $("sc_setcfg").onclick=async()=>{ const p=[sv("sc_ch"),...u32(sv("sc_wait")),sv("sc_bcount"),...u16(sv("sc_bon")),...u16(sv("sc_boff"))]; const r=await req(CMD.SCORE_SETP,p); con(r&&r.status===0?"sys":"er", r&&r.status===0?"scoring params set + persisted":"SET_SCORING_PARAMS ["+(r?STATUS[r.status]:"timeout")+"]"); };
-$("sc_setboard").onclick=async()=>{ const p=[$("sc_bzone").value.charCodeAt(0),sv("sc_bruns")]; const r=await req(CMD.SCORE_SETBOARD,p); con(r&&r.status===0?"sys":"er", r&&r.status===0?("board config set + persisted ("+$("sc_bzone").value+":"+sv("sc_bruns")+"R)"):"SET_BOARD_CFG ["+(r?STATUS[r.status]:"timeout")+"]"); };
+$("sc_setboard").onclick=async()=>{ const p=[$("sc_bzone").value.charCodeAt(0),sv("sc_bruns")]; const r=await req(CMD.SCORE_SETBOARD,p); if(r&&r.status===0){ setBoardCfg($("sc_bzone").value,String(sv("sc_bruns"))); con("sys","board config set + persisted ("+boardCfg.zone+":"+boardCfg.runs+"R)"); } else con("er","SET_BOARD_CFG ["+(r?STATUS[r.status]:"timeout")+"]"); };
+
+/* ---- Layout: store + import the lane name, master MAC and board placement ----
+ * A layout is a small JSON file; it is also mirrored to this browser's storage so
+ * the last layout comes back on reload. Importing applies the board placement to
+ * the pitch and fills the master MAC used for provisioning. */
+function layoutObject(){ return { type:"sd-master-lane", version:1,
+  name:($("sc_layname").value||"").trim(),
+  masterMac:($("sc_laymac").value||"").trim().toUpperCase(),
+  board:{ zone:boardCfg.zone, runs:boardCfg.runs },
+  lane:{ sel:laneSel, dChoice:dChoice, poly:f16 } }; }
+function layoutSaveLocal(){ try{ localStorage.setItem("sdmc_layout", JSON.stringify(layoutObject())); }catch(_){} }
+function applyLayout(v, note){
+  if(!v||typeof v!=="object")return;
+  if(typeof v.name==="string") $("sc_layname").value=v.name;
+  if(typeof v.masterMac==="string"){ $("sc_laymac").value=v.masterMac; if($("np_mac"))$("np_mac").value=v.masterMac; }
+  if(v.lane&&typeof v.lane==="object"){
+    if(v.lane.sel&&typeof v.lane.sel==="object") laneSel=Object.assign({A:true,B:true,C:true,D:true,E:true,F:true},v.lane.sel);
+    if(v.lane.dChoice==="net"||v.lane.dChoice==="board"||v.lane.dChoice==="both") dChoice=v.lane.dChoice;
+    if(typeof v.lane.poly==="boolean") f16=v.lane.poly;
+    saveLane();
+  }
+  if(v.board&&BOARD_ZONES.includes(v.board.zone)&&(String(v.board.runs)==="3"||String(v.board.runs)==="4")) setBoardCfg(v.board.zone,String(v.board.runs));
+  else renderAllLanes();
+  if(note) con("sys","layout loaded"+(v.name?(" ("+v.name+")"):"")+" — Set board to push 9/10 to the machine");
+}
+function layoutLoadLocal(){ try{ const v=JSON.parse(localStorage.getItem("sdmc_layout")); if(v)applyLayout(v,false); }catch(_){} }
+$("sc_layexport")&&($("sc_layexport").onclick=()=>{
+  layoutSaveLocal();
+  const o=layoutObject();
+  const blob=new Blob([JSON.stringify(o,null,2)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download=((o.name||"lane").replace(/[^\w.-]+/g,"_"))+".layout.json"; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  con("sys","layout exported"+(o.name?(" ("+o.name+")"):""));
+});
+$("sc_layimport")&&($("sc_layimport").onclick=()=>$("sc_layfile").click());
+$("sc_layfile")&&($("sc_layfile").onchange=async e=>{
+  const file=e.target.files&&e.target.files[0]; if(!file)return;
+  try{ const v=JSON.parse(await file.text()); applyLayout(v,true); layoutSaveLocal(); }
+  catch(err){ con("er","layout import failed: "+err.message); }
+  e.target.value="";
+});
+$("sc_laymacget")&&($("sc_laymacget").onclick=async()=>{
+  if(!connected){ con("er","connect the machine first"); return; }
+  const r=await req(CMD.SCORE_MAC);
+  if(r&&r.status===0) $("sc_laymac").value=macStr(r.data);
+  else con("er","GET_SCORING_MAC ["+(r?STATUS[r.status]:"timeout")+"]");
+});
+layoutLoadLocal();
 $("sc_btest").onclick=async()=>{ await req(CMD.SCORE_BLINK,[sv("sc_btnode"),sv("sc_bcount"),...u16(sv("sc_bon")),...u16(sv("sc_boff"))]); };
 $("sc_roster").onclick=async()=>{ const r=await req(CMD.SCORE_ROSTER); if(r&&r.status===0){ const d=r.data,cnt=d[0]; for(const k in scNodeHealth)delete scNodeHealth[k]; let o=1; for(let i=0;i<cnt;i++){ const id=d[o],batt=d[o+1],chg=d[o+2],rssi=d[o+3]<<24>>24,age=rd16(d,o+4),on=d[o+6]; o+=7; scNodeHealth[id]={batt,chg,rssi,online:!!on,seen:Date.now()-age*1000}; } renderNodeHealth(); } else con("er","GET_ROSTER ["+(r?STATUS[r.status]:"timeout")+"]"); };
 function nodeHealthUpd(id,batt,chg,rssi,online){ scNodeHealth[id]={batt,chg,rssi,online:!!online,seen:Date.now()}; renderNodeHealth(); }
@@ -2400,8 +2631,7 @@ function ltaPhase(t){ if($("lta_phase"))$("lta_phase").textContent=t; }
 ltaBuildAxisRows(); ltaBuildTiles();
 
 /* initial render */
-renderLane("sc_lane",null);
-renderLane("np_lane",provPick);
+renderAllLanes();
 renderNodeHealth();
 pmLoad(); pmRenderPitch(); pmRenderGrid();
 
