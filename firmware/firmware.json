@@ -1,19 +1,21 @@
 {
-  "_comment": "Master controller builds the flasher offers. Drop the merged .bin files in firmware/master/ (idf.py merge-bin, flashed at 0x0) and bump version when you replace one. chip is checked against the connected board.",
+  "_comment": "Master controller builds the console offers. USB flash uses the MERGED .bin in firmware/master/ (idf.py merge-bin, written at 0x0). OTA uses the APP-ONLY .bin in firmware/master-app/ (that is build/MasterController_V1.1.bin, the image flashed at 0x10000) — never the merged one. Keep both in sync per build and bump version when you replace them. chip is checked against the connected board on USB flash.",
   "firmwares": [
     {
       "name": "Master — Entertainment",
       "target": "master",
       "version": "1.1",
       "chip": "ESP32-S3",
-      "files": [ { "path": "master/Master_Entertainment.bin", "offset": "0x0" } ]
+      "files": [ { "path": "master/Master_Entertainment.bin", "offset": "0x0" } ],
+      "app": "master-app/Master_Entertainment.bin"
     },
     {
       "name": "Master — Professional",
       "target": "master",
       "version": "1.1",
       "chip": "ESP32-S3",
-      "files": [ { "path": "master/Master_Professional.bin", "offset": "0x0" } ]
+      "files": [ { "path": "master/Master_Professional.bin", "offset": "0x0" } ],
+      "app": "master-app/Master_Professional.bin"
     },
     {
       "name": "Scoring Node",

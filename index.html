@@ -522,6 +522,18 @@
         </div>
 
         <div class="card">
+          <h2>Motor direction (per slot) <button class="sm" id="md_get">Get</button></h2>
+          <div class="b">
+            <div class="row"><label class="f">slot</label>
+              <select id="mdSlot"><option value="0">RW</option><option value="1">LW</option><option value="2">TILT</option><option value="3">PAN</option></select>
+              <label class="f">direction</label><select id="mdInv"><option value="0">normal</option><option value="1">invert</option></select>
+            </div>
+            <div class="row"><button class="p sm" id="md_set">Set direction</button><span class="muted" id="md_rb"></span></div>
+            <div class="row"><span class="muted">applies live; SAVE CONFIG to persist</span></div>
+          </div>
+        </div>
+
+        <div class="card">
           <h2>IR config <button class="sm" id="ic_get">Get</button></h2>
           <div class="b">
             <div class="caps" style="margin-bottom:6px">
@@ -548,6 +560,12 @@
           <h2>Firmware update (OTA) <span class="muted" style="text-transform:none;letter-spacing:0">device must be IDLE</span></h2>
           <div class="b">
             <div class="row">
+              <label class="f">from repo</label>
+              <select id="otaSel" style="flex:1"><option>Loading…</option></select>
+              <button class="sm" id="ota_reload">Reload</button>
+            </div>
+            <div class="row">
+              <label class="f">or local</label>
               <input type="file" id="otaFile" accept=".bin" style="width:auto;flex:1">
               <button class="p sm" id="ota_flash">Flash firmware</button>
               <button class="w sm" id="ota_abort">Abort</button>
@@ -556,7 +574,7 @@
               <div style="flex:1;height:14px;border:1px solid var(--edge);border-radius:7px;overflow:hidden;background:var(--screen)"><div id="ota_bar" style="height:100%;width:0%;background:var(--ok)"></div></div>
               <span class="val" id="ota_pct" style="min-width:42px;text-align:right">0%</span>
             </div>
-            <div class="muted" id="ota_status">Pick a .bin, set state IDLE, then Flash. The device reboots itself when done — do not disconnect during the update.</div>
+            <div class="muted" id="ota_status">Pick a repo firmware (or a local .bin — local wins), set state IDLE, then Flash. OTA needs the APP-ONLY image, not the merged one. The device reboots itself when done — do not disconnect during the update.</div>
           </div>
         </div>
       </div>
@@ -1048,7 +1066,7 @@ const ERR=[null,"OC_RW","OC_LW","OC_TILT","OC_PAN","ESTOP","VESC_L_OFFLINE","VES
 const CMD={ PING:0x01,GET_FW:0x02,GET_DEVID:0x03,GET_STATE:0x04,SET_STATE:0x05,GET_ERR:0x06,CLR_ERR:0x07,
   SAVE:0x08,FACTORY:0x09,REBOOT:0x0A,SET_COMMS:0x0B,SNAPSHOT:0x0C,SET_DEVID:0x0D,GET_BALLS:0x0E,SET_BALLS:0x0F,
   SET_SLOT:0x10,GET_SLOT:0x11,SET_MCFG:0x12,GET_MCFG:0x13,SET_PID:0x14,GET_PID:0x15,SET_THR:0x16,GET_THR:0x17,
-  SET_SPANFB:0x18,SET_IRCFG:0x19,GET_IRCFG:0x1A,GET_SPANFB:0x1B,
+  SET_SPANFB:0x18,SET_IRCFG:0x19,GET_IRCFG:0x1A,GET_SPANFB:0x1B,SET_MOTORINV:0x1C,GET_MOTORINV:0x1D,
   AUTOCAL:0x20,JOG:0x22,SAVELOW:0x24,SAVEHIGH:0x25,CALSTOP:0x26,GET_LIMITS:0x27,CLR_LIMITS:0x28,SET_VAL:0x29,AUTOCAL_ALL:0x2A,HOME_SLOT:0x2B,HOME_ALL:0x2C,
   MOVE_ANGLE:0x30,MOVE_POS:0x31,MOVE_SPAN:0x32,MOVE_TIME:0x33,STOP_ACT:0x34,STOP_ALL:0x35,MANUAL:0x36,
   SET_WHEEL:0x40,STOP_WHEEL:0x41,WHEEL_TEL:0x42,
@@ -1489,6 +1507,9 @@ $("ct_get").onclick=async()=>{ const r=await req(CMD.GET_THR); if(r&&r.status===
 /* span feedback */
 $("sf_set").onclick=()=>send(CMD.SET_SPANFB,[sv("sfSlot"),sv("sfSrc")]);
 $("sf_get").onclick=async()=>{ const r=await req(CMD.GET_SPANFB,[sv("sfSlot")]); if(r&&r.status===0){ $("sfSrc").value=r.data[0]; $("sf_rb").textContent="= "+FBSRC[r.data[0]]; } };
+/* motor direction (per-slot invert) */
+$("md_set").onclick=async()=>{ const r=await req(CMD.SET_MOTORINV,[sv("mdSlot"),sv("mdInv")]); if(r&&r.status===0){ $("md_rb").textContent="= "+(sv("mdInv")?"inverted":"normal")+" (set; SAVE to persist)"; } else con("er","SET_MOTOR_INVERT ["+(r?STATUS[r.status]:"timeout")+"]"); };
+$("md_get").onclick=async()=>{ const r=await req(CMD.GET_MOTORINV,[sv("mdSlot")]); if(r&&r.status===0){ $("mdInv").value=r.data[0]?1:0; $("md_rb").textContent="= "+(r.data[0]?"inverted":"normal"); } else con("er","GET_MOTOR_INVERT ["+(r?STATUS[r.status]:"timeout")+"]"); };
 /* IR config */
 $("ic_set").onclick=()=>send(CMD.SET_IRCFG,[$("ic_feeder").checked?1:0,$("ic_release").checked?1:0,sv("ic_src")]);
 $("ic_get").onclick=async()=>{ const r=await req(CMD.GET_IRCFG); if(r&&r.status===0){ $("ic_feeder").checked=!!r.data[0]; $("ic_release").checked=!!r.data[1]; $("ic_src").value=r.data[2]; } };
@@ -1502,13 +1523,44 @@ let otaBusy=false;
 const otaStatus=t=>$("ota_status").textContent=t;
 const otaPct=p=>{ $("ota_bar").style.width=p+"%"; $("ota_pct").textContent=p+"%"; };
 $("ota_abort").onclick=()=>{ send(CMD.OTA_ABORT); otaStatus("abort sent"); };
+/* OTA firmware list from the repo manifest — entries that carry an app-only image. */
+let OTA_LIST=[];
+async function loadOtaList(){
+  const sel=$("otaSel"); if(!sel) return;
+  sel.innerHTML="<option>Loading…</option>"; OTA_LIST=[];
+  try{ const r=await fetch("firmware/firmware.json",{cache:"no-store"}); if(!r.ok) throw new Error("HTTP "+r.status);
+    const data=await r.json(); const list=Array.isArray(data)?data:(data.firmwares||[]);
+    OTA_LIST=list.filter(fw=>fw.app); }
+  catch(e){ otaStatus("Could not load firmware.json — "+e.message+" (serve over http(s), not file://)"); }
+  if(OTA_LIST.length){ sel.innerHTML="";
+    OTA_LIST.forEach((fw,i)=>{ const o=document.createElement("option"); o.value=String(i);
+      o.textContent=(fw.name||("Firmware "+(i+1)))+(fw.version?(" v"+fw.version):"")+(fw.chip?(" · "+fw.chip):""); sel.appendChild(o); }); }
+  else sel.innerHTML="<option value=\"\">No OTA (app-only) firmware in repo</option>";
+}
+$("ota_reload")&&($("ota_reload").onclick=loadOtaList);
+{ const _ct=document.querySelector('#tabs button[data-tab="config"]'); if(_ct) _ct.addEventListener("click",loadOtaList); }
+loadOtaList();
 $("ota_flash").onclick=async()=>{
   if(otaBusy) return;
-  const f=$("otaFile").files[0];
-  if(!f){ otaStatus("pick a .bin first"); return; }
   if(!connected){ otaStatus("not connected"); return; }
-  const buf=new Uint8Array(await f.arrayBuffer());
+  /* Source: a locally-picked .bin wins; otherwise the selected repo app image. */
+  const f=$("otaFile").files[0];
+  let buf, srcName;
+  if(f){ buf=new Uint8Array(await f.arrayBuffer()); srcName=f.name; }
+  else {
+    const fw=OTA_LIST[+$("otaSel").value];
+    if(!fw||!fw.app){ otaStatus("pick a repo firmware or a local .bin first"); return; }
+    try{ const r=await fetch("firmware/"+fw.app,{cache:"no-store"}); if(!r.ok) throw new Error("HTTP "+r.status);
+      buf=new Uint8Array(await r.arrayBuffer()); srcName=(fw.name||"repo")+(fw.version?(" v"+fw.version):""); }
+    catch(e){ otaStatus("Could not fetch firmware/"+fw.app+" — "+e.message); return; }
+  }
   const total=buf.length;
+  /* Guard: OTA takes the APP-ONLY image. Refuse an obviously-merged image so a
+     wrong file can't brick the update (app starts 0xE9; a merged image has the
+     partition-table magic 0xAA 0x50 at 0x8000). */
+  if(buf[0]!==0xE9){ otaStatus("not an ESP app image (bad magic 0x"+(buf[0]||0).toString(16)+")"); return; }
+  if(total>0x8002 && buf[0x8000]===0xAA && buf[0x8001]===0x50){
+    otaStatus("that looks like a MERGED image (partition table at 0x8000) — OTA needs the app-only .bin (build/MasterController_V1.1.bin)"); return; }
   otaBusy=true; $("ota_flash").disabled=true; $("otaFile").disabled=true;
   const wasPing=$("pingChk").checked; $("pingChk").checked=false;   /* OTA traffic feeds the watchdog itself. */
   try{
