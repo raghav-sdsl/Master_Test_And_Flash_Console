@@ -1049,7 +1049,7 @@ let looping=false, ltCapture=false, ltBuf=[];
 const SOF=0x23, EOF=0x21, ADDR=0x01;
 const MAGIC=[0xA5,0x5A,0xC3,0x3C];
 
-const STATUS={0:"OK",1:"WRONG_STATE",2:"BAD_PARAM",3:"UNSUPPORTED",4:"BUSY",5:"FRAME_ERROR",6:"NOT_PRESENT",7:"AUX_ERROR",8:"FAULTED",9:"NOT_CALIBRATED",10:"WHEELS_STOPPED"};
+const STATUS={0:"OK",1:"WRONG_STATE",2:"BAD_PARAM",3:"UNSUPPORTED",4:"BUSY",5:"FRAME_ERROR",6:"NOT_PRESENT",7:"AUX_ERROR",8:"FAULTED",9:"NOT_CALIBRATED",10:"WHEELS_STOPPED",11:"BALL_PRESENT"};
 const STATE ={0:"INIT",1:"IDLE",2:"TEST",3:"CALIBRATING",4:"RUNNING",5:"FAULT",6:"OTA"};
 const SREASON={0:"commanded",1:"link-timeout",2:"fault",3:"fault-cleared",4:"calibration",5:"startup"};
 const SLOTN =["RW","LW","TILT","PAN"];

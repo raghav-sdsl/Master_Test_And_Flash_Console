@@ -14,8 +14,8 @@
       "target": "master",
       "version": "1.1",
       "chip": "ESP32-S3",
-      "files": [ { "path": "master/Master_Professional.bin", "offset": "0x0" } ],
-      "app": "master-app/Master_Professional.bin"
+      "files": [ { "path": "master/Master_Professional_V1.0.bin", "offset": "0x0" } ],
+      "app": "master-app/Master_Professional_V1.0.bin"
     },
     {
       "name": "Scoring Node",
