@@ -564,6 +564,7 @@
               <select id="otaSel" style="flex:1"><option>Loading…</option></select>
               <button class="sm" id="ota_reload">Reload</button>
             </div>
+            <div class="muted" id="ota_ver" style="margin:-2px 0 6px">Connect to compare the device's running version with the repo.</div>
             <div class="row">
               <label class="f">or local</label>
               <input type="file" id="otaFile" accept=".bin" style="width:auto;flex:1">
@@ -1290,7 +1291,7 @@ onConn=()=>{ $("dot").classList.add("on"); $("connTxt").textContent="connected (
   pollTimer=setInterval(()=>{ if(connected) pollBadges(); },1500);
   setTimeout(pollSys,200); setTimeout(()=>pollErrors(true),400);
 };
-onDisc=()=>{ $("dot").classList.remove("on"); $("connTxt").textContent="not connected"; $("connBtn").textContent="Connect device"; con("sys","— disconnected —");
+onDisc=()=>{ $("dot").classList.remove("on"); $("connTxt").textContent="not connected"; $("connBtn").textContent="Connect device"; con("sys","— disconnected —"); DEV_FW=null; otaVersionHint();
   if(pingTimer){clearInterval(pingTimer);pingTimer=null;} if(pollTimer){clearInterval(pollTimer);pollTimer=null;} setState(-1);
   motorDrv=null; motorDrvCfg=null; $("drvBadge").textContent="—"; $("s_drv").textContent="—"; };
 $("connBtn").onclick=async()=>{ if(connected){await linkDisconnect();return;} try{ await linkConnect(); }catch(e){ con("er","connect: "+e.message);} };
@@ -1350,7 +1351,7 @@ function applyMotorDrv(data,running){
   relabelErrors();
 }
 async function pollSys(){
-  const v=await req(CMD.GET_FW); if(v&&v.status===0) $("s_fw").textContent='"'+ascii(v.data,1,v.data[0])+'"';
+  const v=await req(CMD.GET_FW); if(v&&v.status===0){ DEV_FW=ascii(v.data,1,v.data[0]); $("s_fw").textContent='"'+DEV_FW+'"'; otaVersionHint(); }
   const id=await req(CMD.GET_DEVID); if(id&&id.status===0) $("s_devid").textContent="0x"+rd16(id.data,0).toString(16);
   const m=await req(CMD.GET_MCFG); if(m&&m.status===0){ $("s_comms").textContent=m.data[2]?"BLE":"USB"; applyMotorDrv(m.data,true); }
   const s=await req(CMD.GET_STATE); if(s&&s.status===0) setState(s.data[0]);
@@ -1526,6 +1527,22 @@ const otaPct=p=>{ $("ota_bar").style.width=p+"%"; $("ota_pct").textContent=p+"%"
 $("ota_abort").onclick=()=>{ send(CMD.OTA_ABORT); otaStatus("abort sent"); };
 /* OTA firmware list from the repo manifest — entries that carry an app-only image. */
 let OTA_LIST=[];
+let DEV_FW=null;   /* the device's running firmware version (GET_FW), null until connected */
+/* "1.0" / "v1.2.3" -> [1,0] / [1,2,3]; non-numeric parts are ignored. */
+function verParts(s){ return String(s||"").trim().replace(/^v/i,"").split(/[.\-_]/).map(x=>parseInt(x,10)).filter(n=>!isNaN(n)); }
+/* -1 a<b, 0 equal, 1 a>b, comparing numeric parts left to right (missing = 0). */
+function cmpVer(a,b){ const A=verParts(a),B=verParts(b),n=Math.max(A.length,B.length); for(let i=0;i<n;i++){ const x=A[i]||0,y=B[i]||0; if(x!==y) return x<y?-1:1; } return 0; }
+/* Compare the selected repo firmware against the device's running version and say so. */
+function otaVersionHint(){
+  const el=$("ota_ver"); if(!el) return;
+  const sel=$("otaSel"); const fw=(OTA_LIST.length&&sel)?OTA_LIST[+sel.value]:null;
+  if(!fw||!fw.version){ el.textContent=""; el.style.color=""; return; }
+  if(!connected||!DEV_FW){ el.textContent="Repo v"+fw.version+" — connect to compare with the device's running version."; el.style.color=""; return; }
+  const c=cmpVer(DEV_FW,fw.version);
+  if(c<0){ el.textContent="UPDATE AVAILABLE — device v"+DEV_FW+" → repo v"+fw.version+". Set state IDLE, then Flash."; el.style.color="var(--warn)"; }
+  else if(c>0){ el.textContent="Repo v"+fw.version+" is OLDER than the device (v"+DEV_FW+") — flashing it would downgrade."; el.style.color="var(--bad)"; }
+  else { el.textContent="Up to date — device v"+DEV_FW+" matches repo v"+fw.version+"."; el.style.color="var(--ok)"; }
+}
 async function loadOtaList(){
   const sel=$("otaSel"); if(!sel) return;
   sel.innerHTML="<option>Loading…</option>"; OTA_LIST=[];
@@ -1537,8 +1554,10 @@ async function loadOtaList(){
     OTA_LIST.forEach((fw,i)=>{ const o=document.createElement("option"); o.value=String(i);
       o.textContent=(fw.name||("Firmware "+(i+1)))+(fw.version?(" v"+fw.version):""); sel.appendChild(o); }); }
   else sel.innerHTML="<option value=\"\">No OTA (app-only) firmware in repo</option>";
+  otaVersionHint();
 }
 $("ota_reload")&&($("ota_reload").onclick=loadOtaList);
+$("otaSel")&&($("otaSel").onchange=otaVersionHint);
 { const _ct=document.querySelector('#tabs button[data-tab="config"]'); if(_ct) _ct.addEventListener("click",loadOtaList); }
 loadOtaList();
 $("ota_flash").onclick=async()=>{
