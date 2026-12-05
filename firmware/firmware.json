@@ -1,30 +1,28 @@
 {
-  "_comment": "Master controller builds the console offers. USB flash uses the MERGED .bin in firmware/master/ (idf.py merge-bin, written at 0x0). OTA uses the APP-ONLY .bin in firmware/master-app/ (that is build/MasterController_V1.1.bin, the image flashed at 0x10000) — never the merged one. Keep both in sync per build and bump version when you replace them. chip is checked against the connected board on USB flash.",
+  "_comment": "Master controller builds the console offers. USB flash uses the MERGED .bin in firmware/master/ (idf.py merge-bin, written at 0x0). OTA uses the APP-ONLY .bin in firmware/master-app/ (the plain build/<project-name>.bin, flashed at 0x10000) — never the merged one. Keep both in sync per build and bump version when you replace them. chip is used by the tool to check the connected board on USB flash (kept in the manifest, not shown in the dropdown).",
   "firmwares": [
     {
       "name": "Master — Entertainment",
       "target": "master",
-      "version": "1.1",
+      "version": "1.0",
       "chip": "ESP32-S3",
-      "files": [ { "path": "master/Master_Entertainment.bin", "offset": "0x0" } ],
-      "app": "master-app/Master_Entertainment.bin"
+      "files": [ { "path": "master/MasterController_Entertainment_V1.0_merged.bin", "offset": "0x0" } ],
+      "app": "master-app/MasterController_Entertainment_V1.0.bin"
     },
     {
       "name": "Master — Professional",
       "target": "master",
-      "version": "1.1",
+      "version": "1.0",
       "chip": "ESP32-S3",
-      "files": [ { "path": "master/Master_Professional_V1.0.bin", "offset": "0x0" } ],
-      "app": "master-app/Master_Professional_V1.0.bin"
+      "files": [ { "path": "master/MasterController_Professional_V1.0_merged.bin", "offset": "0x0" } ],
+      "app": "master-app/MasterController_Professional_V1.0.bin"
     },
     {
       "name": "Scoring Node",
       "target": "node",
       "version": "SD_ASNODE_V1.0",
       "chip": "ESP32-C3",
-      "files": [
-        { "path": "node/Node-merged.bin", "offset": "0x0" }
-      ]
+      "files": [ { "path": "node/Node-merged.bin", "offset": "0x0" } ]
     }
   ]
 }

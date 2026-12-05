@@ -1535,7 +1535,7 @@ async function loadOtaList(){
   catch(e){ otaStatus("Could not load firmware.json — "+e.message+" (serve over http(s), not file://)"); }
   if(OTA_LIST.length){ sel.innerHTML="";
     OTA_LIST.forEach((fw,i)=>{ const o=document.createElement("option"); o.value=String(i);
-      o.textContent=(fw.name||("Firmware "+(i+1)))+(fw.version?(" v"+fw.version):"")+(fw.chip?(" · "+fw.chip):""); sel.appendChild(o); }); }
+      o.textContent=(fw.name||("Firmware "+(i+1)))+(fw.version?(" v"+fw.version):""); sel.appendChild(o); }); }
   else sel.innerHTML="<option value=\"\">No OTA (app-only) firmware in repo</option>";
 }
 $("ota_reload")&&($("ota_reload").onclick=loadOtaList);
@@ -1561,7 +1561,7 @@ $("ota_flash").onclick=async()=>{
      partition-table magic 0xAA 0x50 at 0x8000). */
   if(buf[0]!==0xE9){ otaStatus("not an ESP app image (bad magic 0x"+(buf[0]||0).toString(16)+")"); return; }
   if(total>0x8002 && buf[0x8000]===0xAA && buf[0x8001]===0x50){
-    otaStatus("that looks like a MERGED image (partition table at 0x8000) — OTA needs the app-only .bin (build/MasterController_V1.1.bin)"); return; }
+    otaStatus("that looks like a MERGED image (partition table at 0x8000) — OTA needs the app-only .bin (from firmware/master-app/), not the merged image"); return; }
   otaBusy=true; $("ota_flash").disabled=true; $("otaFile").disabled=true;
   const wasPing=$("pingChk").checked; $("pingChk").checked=false;   /* OTA traffic feeds the watchdog itself. */
   try{
@@ -1659,7 +1659,7 @@ async function loadFirmwareList(){
   catch(e){ flog("Could not load firmware/firmware.json — "+e.message+"  (serve this page over http(s), not file://)"); }
   if(FW_LIST.length){
     sel.innerHTML="";
-    FW_LIST.forEach((fw,i)=>{ const o=document.createElement("option"); o.value=String(i); o.textContent=(fw.name||("Firmware "+(i+1)))+(fw.version?(" v"+fw.version):"")+(fw.chip?(" · "+fw.chip):""); sel.appendChild(o); });
+    FW_LIST.forEach((fw,i)=>{ const o=document.createElement("option"); o.value=String(i); o.textContent=(fw.name||("Firmware "+(i+1)))+(fw.version?(" v"+fw.version):""); sel.appendChild(o); });
     sel.onchange=fwMeta; fwMeta(); $("flBtn").disabled=false; if($("flCount"))$("flCount").textContent="("+FW_LIST.length+")"; flStatus("Pick a firmware, then Flash.");
   } else { sel.innerHTML="<option>No firmware found</option>"; if($("flCount"))$("flCount").textContent=""; flStatus("No firmware listed in firmware/firmware.json.","bad"); }
 }
