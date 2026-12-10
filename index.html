@@ -1480,18 +1480,24 @@ $("sc_get").onclick=async()=>{ const r=await req(CMD.GET_SLOT,[sv("scSlot")]); i
 /* machine config */
 /* The wheel-driver byte (5th) is sent ONLY when a driver is picked. Left on "keep as is" the
    frame stays 4 bytes and the firmware keeps its stored driver, so pressing Set without a
-   Get first can never flip a PMDC machine back to BLDC by accident. */
+   Get first can never flip a PMDC machine back to BLDC by accident.
+   SET_MACHINE_CONFIG edits RAM only (like every setter), so a successful Set is followed by
+   SAVE_CONFIG here -- the wheel driver is read once at boot and would be lost otherwise. */
 $("mc_set").onclick=async()=>{
   const pl=[sv("mcMech"),sv("mcSpanFb"),sv("mcComms"),$("mcAutoScore").checked?1:0];
   const drv=$("mcMotor").value;
   if(drv!==""){
     const want=+drv;
-    if(motorDrvCfg!==null&&want!==motorDrvCfg&&!confirm("Change the wheel motor driver to "+DRVNAME[want]+"?\n\nIt is stored immediately and used after the next reboot. Only select the driver that is really fitted.")) return;
+    if(motorDrvCfg!==null&&want!==motorDrvCfg&&!confirm("Change the wheel motor driver to "+DRVNAME[want]+"?\n\nIt is saved to the device now and used after the next reboot. Only select the driver that is really fitted.")) return;
     pl.push(want);
   }
   const r=await req(CMD.SET_MCFG,pl);
-  if(r&&r.status===0){ $("mc_rb").textContent=(drv!=="")?"set — wheel driver applies after reboot":"set"; const g=await req(CMD.GET_MCFG); if(g&&g.status===0)applyMotorDrv(g.data,false); }
-  else $("mc_rb").textContent="["+(r?STATUS[r.status]:"timeout")+"]";
+  if(!(r&&r.status===0)){ $("mc_rb").textContent="["+(r?STATUS[r.status]:"timeout")+"]"; return; }
+  const s=await req(CMD.SAVE);
+  const saved=!!(s&&s.status===0);
+  $("mc_rb").textContent=saved?((drv!=="")?"saved — wheel driver applies after reboot":"saved")
+                              :"set but NOT saved ["+(s?STATUS[s.status]:"timeout")+"] — press Save config";
+  const g=await req(CMD.GET_MCFG); if(g&&g.status===0)applyMotorDrv(g.data,false);
 };
 $("mc_get").onclick=async()=>{ const r=await req(CMD.GET_MCFG); if(r&&r.status===0){ $("mcMech").value=r.data[0]; $("mcSpanFb").value=r.data[1]; $("mcComms").value=r.data[2]; $("mcAutoScore").checked=!!r.data[3];
   if(r.data.length>=5){ $("mcMotor").value=String(r.data[4]); $("mc_rb").textContent=""; } else { $("mcMotor").value=""; $("mc_rb").textContent="firmware < 1.2: no wheel-driver option"; }
