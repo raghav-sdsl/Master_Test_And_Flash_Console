@@ -4,10 +4,10 @@
     {
       "name": "Master — Entertainment",
       "target": "master",
-      "version": "1.0",
+      "version": "1.0.1",
       "chip": "ESP32-S3",
-      "files": [ { "path": "master/MasterController_Entertainment_V1.0_Merged.bin", "offset": "0x0" } ],
-      "app": "master-app/MasterController_Entertainment_V1.0.bin"
+      "files": [ { "path": "master/MasterController_Entertainment_V1.0.1_Merged.bin", "offset": "0x0" } ],
+      "app": "master-app/MasterController_Entertainment_V1.0.1.bin"
     },
     {
       "name": "Master — Entertainment_PMDC",
