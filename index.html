@@ -713,12 +713,19 @@
             <div class="muted" style="margin-bottom:8px">Full-chip flash over USB (esptool-js). Desktop Chrome / Edge only, and this page must be served over http(s) (not opened from a file) so the firmware list can load. The console link is released automatically before flashing.</div>
             <div class="row"><label class="f">firmware</label><select id="flSel" style="min-width:300px"><option>Loading…</option></select></div>
             <div class="row"><span class="muted" id="flMeta"></span></div>
+            <div class="row"><label class="f">local .bin</label>
+              <input type="file" id="flFile" accept=".bin" style="width:auto;flex:1">
+              <label class="f" style="width:auto">@ offset</label><input id="flOffset" value="0x0" style="width:90px" title="Flash address for the local file. A MERGED image goes at 0x0; an app-only image at its app-partition offset (0x10000 on this board).">
+              <button class="sm" id="flClear" title="Drop the local file and go back to the repo list">clear</button>
+            </div>
+            <div class="muted" id="flLocalHint" style="margin:-2px 0 6px">A local file wins over the repo selection. Use the MERGED image at 0x0 for a full flash.</div>
             <div class="row"><label class="f">baud</label>
               <select id="flBaud" style="width:110px"><option>921600</option><option selected>460800</option><option>230400</option><option>115200</option></select>
-              <button class="sm" id="flErase" title="Erase the whole flash before writing">erase all: off</button>
+              <button class="sm on" id="flErase" title="Erase the whole flash before writing (default on: a clean chip every flash)">erase all: on</button>
               <button class="sm" id="flWch" title="Reset timing for external CH340/WCH USB-UART adapters (leave off for the ESP32-S3 native USB)">WCH reset: off</button>
             </div>
-            <div class="row"><button class="go" id="flBtn" disabled>Flash</button></div>
+            <div class="row"><button class="go" id="flBtn" disabled>Flash</button>
+              <button class="w" id="flEraseChip" title="Erase the ENTIRE flash (firmware, config, NVS, everything) without writing anything. The board will not boot until it is flashed again.">Erase chip</button></div>
             <div style="height:8px;background:var(--panel2);border:1px solid var(--edge);border-radius:5px;overflow:hidden;margin:8px 0"><div id="flBar" style="height:100%;width:0;background:var(--good,#39d);transition:width .2s"></div></div>
             <div id="flStatus" style="font-size:13px;min-height:18px"></div>
             <div id="flLog" style="margin-top:8px;max-height:220px;overflow:auto;font-family:monospace;font-size:12px;white-space:pre-wrap;border:1px solid var(--edge);border-radius:6px;padding:6px;background:var(--panel2)"></div>
@@ -1050,7 +1057,7 @@ let looping=false, ltCapture=false, ltBuf=[];
 const SOF=0x23, EOF=0x21, ADDR=0x01;
 const MAGIC=[0xA5,0x5A,0xC3,0x3C];
 
-const STATUS={0:"OK",1:"WRONG_STATE",2:"BAD_PARAM",3:"UNSUPPORTED",4:"BUSY",5:"FRAME_ERROR",6:"NOT_PRESENT",7:"AUX_ERROR",8:"FAULTED",9:"NOT_CALIBRATED",10:"WHEELS_STOPPED",11:"BALL_PRESENT"};
+const STATUS={0:"OK",1:"WRONG_STATE",2:"BAD_PARAM",3:"UNSUPPORTED",4:"BUSY",5:"FRAME_ERROR",6:"NOT_PRESENT",7:"AUX_ERROR",8:"FAULTED",9:"NOT_CALIBRATED",10:"WHEELS_STOPPED",11:"BALL_PRESENT",12:"FAIL"};
 const STATE ={0:"INIT",1:"IDLE",2:"TEST",3:"CALIBRATING",4:"RUNNING",5:"FAULT",6:"OTA"};
 const SREASON={0:"commanded",1:"link-timeout",2:"fault",3:"fault-cleared",4:"calibration",5:"startup"};
 const SLOTN =["RW","LW","TILT","PAN"];
@@ -1687,25 +1694,81 @@ async function loadFirmwareList(){
     FW_LIST.forEach((fw,i)=>{ const o=document.createElement("option"); o.value=String(i); o.textContent=(fw.name||("Firmware "+(i+1)))+(fw.version?(" v"+fw.version):""); sel.appendChild(o); });
     sel.onchange=fwMeta; fwMeta(); $("flBtn").disabled=false; if($("flCount"))$("flCount").textContent="("+FW_LIST.length+")"; flStatus("Pick a firmware, then Flash.");
   } else { sel.innerHTML="<option>No firmware found</option>"; if($("flCount"))$("flCount").textContent=""; flStatus("No firmware listed in firmware/firmware.json.","bad"); }
+  flLocalSync();
 }
-async function flashRun(){
-  const fw=FW_LIST[+$("flSel").value];
-  if(!fw||!(fw.files&&fw.files.length)){ flStatus("Pick a firmware first.","bad"); return; }
-  if(!("serial" in navigator)){ flStatus("Flashing needs desktop Chrome or Edge over USB.","bad"); flog("navigator.serial not available on this device."); return; }
-  const baud=+$("flBaud").value||460800, eraseAll=$("flErase").classList.contains("on"), useWch=$("flWch").classList.contains("on");
-  $("flBtn").disabled=true; $("flSel").disabled=true; flProg(0); $("flLog").replaceChildren();
+/* Local-file pick: it overrides the repo selection (same rule as the OTA card). */
+function flLocalFile(){ const i=$("flFile"); return (i&&i.files&&i.files[0])||null; }
+function flLocalSync(){
+  const f=flLocalFile(), hint=$("flLocalHint");
+  if(f){ $("flBtn").disabled=false; if(hint) hint.textContent="LOCAL: "+f.name+" ("+f.size+" bytes) will be flashed at "+($("flOffset").value||"0x0")+" — the repo selection is ignored."; }
+  else { $("flBtn").disabled=!FW_LIST.length; if(hint) hint.textContent="A local file wins over the repo selection. Use the MERGED image at 0x0 for a full flash."; }
+}
+/* Erase the whole chip and nothing else. Same connect sequence as a flash
+   (free the console link, load esptool, pick the port, sync), then eraseFlash. */
+async function flashEraseChip(){
+  if(!("serial" in navigator)){ flStatus("Erasing needs desktop Chrome or Edge over USB.","bad"); flog("navigator.serial not available on this device."); return; }
+  if(!confirm("Erase the ENTIRE flash?\n\nFirmware, machine config, device id, ball count and scoring config are all wiped. The board will not boot until it is flashed again.")) return;
+  const baud=+$("flBaud").value||460800, useWch=$("flWch").classList.contains("on");
+  $("flBtn").disabled=true; $("flEraseChip").disabled=true; $("flSel").disabled=true; $("flFile").disabled=true; flProg(0); $("flLog").replaceChildren();
   let transport=null;
   try{
-    flStatus("Downloading firmware…");
+    if(connected) await linkDisconnect();
+    flStatus("Loading engine…");
+    const { ESPLoader, Transport, CustomReset } = await loadEsptool();
+    flStatus("Select the board’s USB port…");
+    const espPort=await navigator.serial.requestPort({});
+    transport=new Transport(espPort,true);
+    const opts={transport,baudrate:baud,romBaudrate:115200,debugLogging:false,
+      terminal:{clean(){},writeLine:flog,write(t){const b=$("flLog");if(b){if(b.lastChild)b.lastChild.textContent+=t;else flog(t);b.scrollTop=b.scrollHeight;}}}};
+    if(useWch) opts.resetConstructors={ classicReset:(t,d)=>new CustomReset(t,`D0|R1|W100|D1|R0|W${d}|D0`) };
+    const loader=new ESPLoader(opts);
+    flStatus("Connecting to the board…");
+    const desc=await loader.main(); flog("Detected: "+desc);
+    flStatus("Erasing the whole chip — do not unplug…"); flProg(50);
+    const t0=Date.now(); await loader.eraseFlash(); flog("Chip erased in "+((Date.now()-t0)/1000).toFixed(1)+" s");
+    flProg(100); flStatus("Resetting…"); await loader.after("hard_reset");
+    flStatus("✓ Chip erased. Flash a firmware before reconnecting.","ok"); flog("ERASED");
+  }catch(e){
+    const msg=e&&e.message?e.message:String(e);
+    flStatus(/No port selected|cancel/i.test(msg)?"Cancelled — no port selected.":"Failed: "+msg,"bad"); flog("ERROR: "+msg);
+  }finally{
+    try{ if(transport) await transport.disconnect(); }catch(_){}
+    $("flEraseChip").disabled=false; $("flSel").disabled=false; $("flFile").disabled=false; flLocalSync();
+  }
+}
+async function flashRun(){
+  const local=flLocalFile();
+  const fw=local?null:FW_LIST[+$("flSel").value];
+  if(!local&&(!fw||!(fw.files&&fw.files.length))){ flStatus("Pick a repo firmware or a local .bin first.","bad"); return; }
+  const fwName=local?local.name:(fw.name||"firmware"), fwVersion=local?"":(fw.version||"");
+  if(!("serial" in navigator)){ flStatus("Flashing needs desktop Chrome or Edge over USB.","bad"); flog("navigator.serial not available on this device."); return; }
+  const baud=+$("flBaud").value||460800, eraseAll=$("flErase").classList.contains("on"), useWch=$("flWch").classList.contains("on");
+  $("flBtn").disabled=true; $("flEraseChip").disabled=true; $("flSel").disabled=true; $("flFile").disabled=true; flProg(0); $("flLog").replaceChildren();
+  let transport=null;
+  try{
     const fileArray=[];
-    for(const f of fw.files){
-      const r=await fetch("firmware/"+f.path,{cache:"no-store"});
-      if(!r.ok) throw new Error("Missing firmware/"+f.path+" (HTTP "+r.status+")");
-      const data=new Uint8Array(await r.arrayBuffer());
-      const address=Number(f.offset);
-      if(!Number.isInteger(address)) throw new Error("Bad offset \""+f.offset+"\" — use a hex value like 0x10000");
+    if(local){
+      /* Local file: one image at the typed offset. No board check is possible (the
+         repo entry carries the chip name; a loose file does not), so say so. */
+      flStatus("Reading local file…");
+      const address=Number(($("flOffset").value||"0x0").trim());
+      if(!Number.isInteger(address)||address<0) throw new Error("Bad offset \""+$("flOffset").value+"\" — use a hex value like 0x0 or 0x10000");
+      const data=new Uint8Array(await local.arrayBuffer());
+      if(!data.length) throw new Error("The local file is empty.");
+      if(data[0]!==0xE9 && address===0) flog("WARNING: byte 0 is not 0xE9 — this does not look like an ESP image at 0x0.");
       fileArray.push({data,address});
-      flog(f.path+" — "+data.length+" bytes → 0x"+address.toString(16));
+      flog("LOCAL "+local.name+" — "+data.length+" bytes → 0x"+address.toString(16)+" (no board check for a local file)");
+    } else {
+      flStatus("Downloading firmware…");
+      for(const f of fw.files){
+        const r=await fetch("firmware/"+f.path,{cache:"no-store"});
+        if(!r.ok) throw new Error("Missing firmware/"+f.path+" (HTTP "+r.status+")");
+        const data=new Uint8Array(await r.arrayBuffer());
+        const address=Number(f.offset);
+        if(!Number.isInteger(address)) throw new Error("Bad offset \""+f.offset+"\" — use a hex value like 0x10000");
+        fileArray.push({data,address});
+        flog(f.path+" — "+data.length+" bytes → 0x"+address.toString(16));
+      }
     }
     if(connected) await linkDisconnect();                 /* free the console serial/BLE session */
     flStatus("Loading engine…");
@@ -1721,24 +1784,28 @@ async function flashRun(){
     const desc=await loader.main();
     const detected=loader.chip&&loader.chip.CHIP_NAME?loader.chip.CHIP_NAME:"unknown";
     flog("Detected: "+desc);
-    if(fw.chip && fw.chip.trim().toUpperCase()!==detected.toUpperCase())
-      throw new Error("Wrong board: \""+(fw.name||"firmware")+"\" is for "+fw.chip+", but a "+detected+" is connected.");
+    if(fw && fw.chip && fw.chip.trim().toUpperCase()!==detected.toUpperCase())
+      throw new Error("Wrong board: \""+fwName+"\" is for "+fw.chip+", but a "+detected+" is connected.");
     const nFiles=fileArray.length;
     flStatus(eraseAll?"Erasing + flashing — do not unplug…":"Flashing — do not unplug…");
     await loader.writeFlash({ fileArray, flashSize:"keep",flashMode:"keep",flashFreq:"keep", eraseAll, compress:true,
       reportProgress:(i,written,total)=>{ const p=total?written/total*100:0; const overall=((i+(total?written/total:0))/nFiles)*100; flProg(overall); flStatus(`Flashing file ${i+1}/${nFiles} — ${p.toFixed(0)}%`); } });
     flProg(100); flStatus("Resetting…"); await loader.after("hard_reset");
-    flStatus("✓ Done — "+(fw.name||"firmware")+(fw.version?(" v"+fw.version):"")+" flashed. Reconnect to use the console.","ok"); flog("SUCCESS");
+    flStatus("✓ Done — "+fwName+(fwVersion?(" v"+fwVersion):"")+" flashed. Reconnect to use the console.","ok"); flog("SUCCESS");
   }catch(e){
     const msg=e&&e.message?e.message:String(e);
     flStatus(/No port selected|cancel/i.test(msg)?"Cancelled — no port selected.":"Failed: "+msg,"bad"); flog("ERROR: "+msg);
   }finally{
     try{ if(transport) await transport.disconnect(); }catch(_){}
-    $("flBtn").disabled=false; $("flSel").disabled=false;
+    $("flEraseChip").disabled=false; $("flSel").disabled=false; $("flFile").disabled=false; flLocalSync();
   }
 }
+$("flFile")&&($("flFile").onchange=()=>{ flLocalSync(); if(flLocalFile()) flStatus("Local file selected, then Flash."); });
+$("flOffset")&&($("flOffset").oninput=flLocalSync);
+$("flClear")&&($("flClear").onclick=()=>{ $("flFile").value=""; flLocalSync(); });
 $("flRescan")&&($("flRescan").onclick=loadFirmwareList);
 $("flBtn")&&($("flBtn").onclick=flashRun);
+$("flEraseChip")&&($("flEraseChip").onclick=flashEraseChip);
 $("flErase")&&($("flErase").onclick=()=>{const on=$("flErase").classList.toggle("on");$("flErase").textContent="erase all: "+(on?"on":"off");});
 $("flWch")&&($("flWch").onclick=()=>{const on=$("flWch").classList.toggle("on");$("flWch").textContent="WCH reset: "+(on?"on":"off");});
 { const _ft=document.querySelector('#tabs button[data-tab="flash"]'); if(_ft) _ft.addEventListener("click",loadFirmwareList); }
