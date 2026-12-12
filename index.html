@@ -211,7 +211,7 @@
     <button class="p" id="connBtn">Connect device</button>
   </header>
 
-  <div class="unsupported" id="unsupported">Needs Web Serial (USB) or Web Bluetooth (BLE) — use desktop Chrome / Edge, opened locally.</div>
+  <div class="unsupported" id="unsupported">Needs Chrome/Edge (desktop) or Chrome on Android. Android: node over USB-OTG, master over BLE. iOS: BLE only, via a Web Bluetooth browser. Flashing is desktop-only.</div>
 
   <div class="tabs" id="tabs">
     <button data-tab="dash" class="active">Dashboard</button>
@@ -1137,6 +1137,40 @@ const BLE_SERVICE=0x0180, BLE_CHAR=0xDEAD;
 let onFrame=null;   /* set by the app: (opcode, payload, rawBytes) */
 let onConn=null, onDisc=null;
 
+/* ---- Mobile transport ------------------------------------------------
+   Web Serial (navigator.serial) is desktop-only (Chrome/Edge/ChromeOS). On a
+   phone it does not exist, which is why USB shows nothing. On Android we fall
+   back to a WebUSB->serial polyfill (loaded on demand) so a node on a USB-OTG
+   cable works; iOS has neither Web Serial nor WebUSB, so only BLE works there.
+   Same approach as the SD AutoScoring tool. */
+const IS_MOBILE=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&!/Windows|Macintosh/i.test(navigator.userAgent));
+const USE_NATIVE_SERIAL=("serial" in navigator)&&!IS_MOBILE;
+let usingPolyfill=false;
+async function getSerial(){
+  if(USE_NATIVE_SERIAL) return navigator.serial;
+  if(!window._pf){ const m=await import("https://cdn.jsdelivr.net/npm/web-serial-polyfill@1.0.15/+esm"); window._pf=m.serial||(m.default&&m.default.serial)||m.default; }
+  return window._pf;
+}
+/* Open a serial-like port over native Web Serial or the WebUSB polyfill, at
+   115200. Returns an opened port with writable/readable ready. */
+async function openSerialPort(){
+  const ser=await getSerial();
+  if(!ser) throw new Error("no Web Serial / WebUSB here");
+  usingPolyfill=!USE_NATIVE_SERIAL;
+  let p;
+  if(usingPolyfill){
+    if(!navigator.usb) throw new Error("WebUSB not available (use Chrome on Android)");
+    await navigator.usb.requestDevice({filters:[]});          /* Empty filters: let the user pick any device, not CDC-class only. */
+    let ports=[]; try{ ports=await ser.getPorts(); }catch(e){}
+    p=(ports&&ports.length)?ports[ports.length-1]:await ser.requestPort();
+  } else {
+    p=await ser.requestPort();
+  }
+  await p.open({baudRate:115200});
+  try{ await p.setSignals({dataTerminalReady:true,requestToSend:true}); }catch(e){}
+  return p;
+}
+
 /* streaming parser (length-delimited, same as firmware) */
 const P={st:0,op:0,len:0,idx:0,pl:[],sum:0,recv:0};
 function feed(byte){
@@ -1154,8 +1188,7 @@ function feed(byte){
 }
 
 async function usbConnect(){
-  port=await navigator.serial.requestPort();
-  await port.open({baudRate:115200});
+  port=await openSerialPort();
   writer=port.writable.getWriter(); reader=port.readable.getReader();
   connected=true; kind="usb"; if(onConn)onConn();
   (async()=>{ try{ while(connected){ const {value,done}=await reader.read(); if(done)break; if(value)for(const b of value)feed(b);} }catch(e){ if(connected)con("er","rx: "+e.message);} })();
@@ -1217,7 +1250,7 @@ async function send(opcode,payload=[],poll=false){
 function req(opcode,payload=[],poll=false){
   return new Promise(async resolve=>{
     if(pending.has(opcode)){ clearTimeout(pending.get(opcode).timer); pending.get(opcode).resolve(null); }
-    const timer=setTimeout(()=>{ pending.delete(opcode); resolve(null); },1200);
+    const timer=setTimeout(()=>{ pending.delete(opcode); resolve(null); },usingPolyfill?1800:1200);
     pending.set(opcode,{resolve,timer,poll});
     await send(opcode,payload,poll);
   });
@@ -1288,7 +1321,7 @@ $("clrAlerts").onclick=()=>$("alerts").innerHTML="";
 /* ================================================================= */
 /*  CONNECTION + HEARTBEAT                                           */
 /* ================================================================= */
-if(!("serial" in navigator) && !("bluetooth" in navigator)) $("unsupported").style.display="block";
+if(!("serial" in navigator) && !("bluetooth" in navigator) && !("usb" in navigator)) $("unsupported").style.display="block";
 let pingTimer=null, pollTimer=null;
 onConn=()=>{ $("dot").classList.add("on"); $("connTxt").textContent="connected ("+kind.toUpperCase()+")"; $("connBtn").textContent="Disconnect"; con("sys","— connected —");
   buildErrorBoxes();
@@ -1706,7 +1739,7 @@ function flLocalSync(){
 /* Erase the whole chip and nothing else. Same connect sequence as a flash
    (free the console link, load esptool, pick the port, sync), then eraseFlash. */
 async function flashEraseChip(){
-  if(!("serial" in navigator)){ flStatus("Erasing needs desktop Chrome or Edge over USB.","bad"); flog("navigator.serial not available on this device."); return; }
+  if(!USE_NATIVE_SERIAL){ flStatus("Erasing needs desktop Chrome or Edge over USB.","bad"); flog("Native Web Serial not available on this device (flashing is desktop-only)."); return; }
   if(!confirm("Erase the ENTIRE flash?\n\nFirmware, machine config, device id, ball count and scoring config are all wiped. The board will not boot until it is flashed again.")) return;
   const baud=+$("flBaud").value||460800, useWch=$("flWch").classList.contains("on");
   $("flBtn").disabled=true; $("flEraseChip").disabled=true; $("flSel").disabled=true; $("flFile").disabled=true; flProg(0); $("flLog").replaceChildren();
@@ -1741,7 +1774,7 @@ async function flashRun(){
   const fw=local?null:FW_LIST[+$("flSel").value];
   if(!local&&(!fw||!(fw.files&&fw.files.length))){ flStatus("Pick a repo firmware or a local .bin first.","bad"); return; }
   const fwName=local?local.name:(fw.name||"firmware"), fwVersion=local?"":(fw.version||"");
-  if(!("serial" in navigator)){ flStatus("Flashing needs desktop Chrome or Edge over USB.","bad"); flog("navigator.serial not available on this device."); return; }
+  if(!USE_NATIVE_SERIAL){ flStatus("Flashing needs desktop Chrome or Edge over USB.","bad"); flog("Native Web Serial not available on this device (flashing is desktop-only)."); return; }
   const baud=+$("flBaud").value||460800, eraseAll=$("flErase").classList.contains("on"), useWch=$("flWch").classList.contains("on");
   $("flBtn").disabled=true; $("flEraseChip").disabled=true; $("flSel").disabled=true; $("flFile").disabled=true; flProg(0); $("flLog").replaceChildren();
   let transport=null;
@@ -2193,12 +2226,11 @@ function npButtons(on){ ["np_verify","np_commit","np_ring","np_stat","np_disc"].
 
 async function nodeConnect(){
   try{
-    nodePort=await navigator.serial.requestPort();
-    await nodePort.open({baudRate:115200});
+    nodePort=await openSerialPort();
     nodeWriter=nodePort.writable.getWriter();
     nodeConnected=true;
-    $("np_conn").textContent="node connected"; $("np_conn").className="pill ok"; npButtons(true);
-    nlog("node connected","k"); nodeReadLoop(); setTimeout(provVerify,600);
+    $("np_conn").textContent="node connected"+(usingPolyfill?" (USB-OTG)":""); $("np_conn").className="pill ok"; npButtons(true);
+    nlog("node connected"+(usingPolyfill?" over WebUSB":""),"k"); nodeReadLoop(); setTimeout(provVerify,usingPolyfill?900:600);
   }catch(e){ nlog("connect failed: "+e.message,"e"); }
 }
 async function nodeReadLoop(){
@@ -2211,7 +2243,8 @@ async function nodeReadLoop(){
 }
 function nodeFeed(line){ nlog("< "+line); for(let i=nodeWaiters.length-1;i>=0;i--){ if(nodeWaiters[i].re.test(line)){ clearTimeout(nodeWaiters[i].t); nodeWaiters[i].res(line); nodeWaiters.splice(i,1); } } }
 async function nodeSend(cmd){ if(!nodeWriter)return; try{ await nodeWriter.write(nodeEnc.encode(cmd+"\n")); nlog("> "+cmd); }catch(e){ nlog("send failed: "+e.message,"e"); } }
-function nodeReq(cmd,re,timeout=1500){ return new Promise(async res=>{ const t=setTimeout(()=>{ const i=nodeWaiters.findIndex(w=>w.t===t); if(i>=0)nodeWaiters.splice(i,1); res(null); },timeout); nodeWaiters.push({re,res,t}); await nodeSend(cmd); }); }
+function nodeReqOnce(cmd,re,timeout){ return new Promise(async res=>{ const t=setTimeout(()=>{ const i=nodeWaiters.findIndex(w=>w.t===t); if(i>=0)nodeWaiters.splice(i,1); res(null); },timeout); nodeWaiters.push({re,res,t}); await nodeSend(cmd); }); }
+async function nodeReq(cmd,re,timeout){ const to=timeout??(usingPolyfill?900:1500), tries=usingPolyfill?5:1; for(let a=1;a<=tries;a++){ const r=await nodeReqOnce(cmd,re,to); if(r)return r; if(a<tries)await new Promise(s=>setTimeout(s,60)); } return null; }
 async function nodeDisconnect(){ try{ if(nodeReader)await nodeReader.cancel().catch(()=>{}); if(nodeWriter)nodeWriter.releaseLock(); if(nodePort)await nodePort.close().catch(()=>{}); }catch(e){} nodeConnected=false; nodePort=nodeReader=nodeWriter=null; $("np_conn").textContent="node not connected"; $("np_conn").className="pill bad"; npButtons(false); nlog("node disconnected"); }
 
 async function provVerify(){
@@ -2245,6 +2278,9 @@ function provPick(n){ provTarget=n.id; $("np_target").textContent=`node ${n.id} 
   const board=BOARD_IDS.includes(n.id); $("np_surf").value=board?"board":"net"; $("np_sens").value=n.id===17?"5":board?"3":"1"; }
 
 $("np_connect").onclick=nodeConnect;
+/* On a phone, default the master link to BLE (USB is for the node over OTG) and
+   pre-load the WebUSB polyfill so the first node connect is quick. */
+if(IS_MOBILE){ try{ $("transport").value="ble"; kind="ble"; }catch(e){} getSerial().catch(()=>{}); }
 $("np_disc").onclick=nodeDisconnect;
 $("np_verify").onclick=provVerify;
 $("np_commit").onclick=provCommit;
