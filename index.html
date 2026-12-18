@@ -241,6 +241,7 @@
             <table class="kv">
               <tr><td>firmware</td><td id="s_fw">—</td></tr>
               <tr><td>device id</td><td id="s_devid">—</td></tr>
+              <tr><td>hardware</td><td id="s_hw">—</td></tr>
               <tr><td>state</td><td id="s_state">—</td></tr>
               <tr><td>comms</td><td id="s_comms">—</td></tr>
               <tr><td>wheel driver</td><td id="s_drv">—</td></tr>
@@ -576,6 +577,27 @@
               <span class="val" id="ota_pct" style="min-width:42px;text-align:right">0%</span>
             </div>
             <div class="muted" id="ota_status">Pick a repo firmware (or a local .bin — local wins), set state IDLE, then Flash. OTA needs the APP-ONLY image, not the merged one. The device reboots itself when done — do not disconnect during the update.</div>
+          </div>
+        </div>
+
+        <div class="card wide">
+          <h2>Aux MCU firmware (CH32 over SWIO) <span class="muted" style="text-transform:none;letter-spacing:0">device must be IDLE or FAULT</span></h2>
+          <div class="b">
+            <div class="row">
+              <label class="f">hex file</label>
+              <input type="file" id="auxFile" accept=".hex" style="width:auto;flex:1">
+              <button class="p sm" id="aux_flash">Flash aux</button>
+              <button class="w sm" id="aux_abort">Abort</button>
+            </div>
+            <div class="row">
+              <button class="sm" id="aux_ver">Read aux version</button>
+              <span class="muted" id="aux_verout" style="align-self:center"></span>
+            </div>
+            <div class="row" style="align-items:center">
+              <div style="flex:1;height:14px;border:1px solid var(--edge);border-radius:7px;overflow:hidden;background:var(--screen)"><div id="aux_bar" style="height:100%;width:0%;background:var(--ok)"></div></div>
+              <span class="val" id="aux_pct" style="min-width:42px;text-align:right">0%</span>
+            </div>
+            <div class="muted" id="aux_status">Pick the CH32 .hex (MounRiver output). The tool parses it to a raw binary and the ESP programs the aux over SWIO on GPIO0. Served in IDLE or FAULT — FAULT on purpose, since a dead or wrong-version aux is itself a fatal error. Needs firmware built for a board that has the SWIO pin. The feeder stops while the aux is halted; takes a few seconds — do not disconnect.</div>
           </div>
         </div>
       </div>
@@ -1072,7 +1094,7 @@ const ERR=[null,"OC_RW","OC_LW","OC_TILT","OC_PAN","ESTOP","VESC_L_OFFLINE","VES
   "INTERNAL","VESC_L_FAULT","VESC_R_FAULT","F4P6_FAULT","STALL_RW","STALL_LW","STALL_TILT","STALL_PAN",
   "LIMIT_RW","LIMIT_LW","LIMIT_TILT","LIMIT_PAN"];
 
-const CMD={ PING:0x01,GET_FW:0x02,GET_DEVID:0x03,GET_STATE:0x04,SET_STATE:0x05,GET_ERR:0x06,CLR_ERR:0x07,
+const CMD={ PING:0x01,GET_FW:0x02,GET_DEVID:0x03,GET_STATE:0x04,SET_STATE:0x05,GET_ERR:0x06,CLR_ERR:0x07,GET_HWVER:0x1E,
   SAVE:0x08,FACTORY:0x09,REBOOT:0x0A,SET_COMMS:0x0B,SNAPSHOT:0x0C,SET_DEVID:0x0D,GET_BALLS:0x0E,SET_BALLS:0x0F,
   SET_SLOT:0x10,GET_SLOT:0x11,SET_MCFG:0x12,GET_MCFG:0x13,SET_PID:0x14,GET_PID:0x15,SET_THR:0x16,GET_THR:0x17,
   SET_SPANFB:0x18,SET_IRCFG:0x19,GET_IRCFG:0x1A,GET_SPANFB:0x1B,SET_MOTORINV:0x1C,GET_MOTORINV:0x1D,
@@ -1085,6 +1107,7 @@ const CMD={ PING:0x01,GET_FW:0x02,GET_DEVID:0x03,GET_STATE:0x04,SET_STATE:0x05,G
   T_ACT:0x70,T_ACTSTOP:0x71,T_POT:0x72,T_LIM:0x73,T_CUR:0x74,T_FEED:0x75,T_GATE:0x76,T_IR:0x77,T_BLE:0x78,T_DET:0x79,T_OLED:0x7A,T_ENC:0x7B,T_WHEEL:0x7C,
   ALL_POTS:0x80,ALL_LIM:0x81,ALL_CUR:0x82,IR_STATE:0x83,ACT_STATE:0x84,AUX_STATE:0x85,SLOT_POT:0x86,SLOT_LIM:0x87,SPAN_PCT:0x88,
   OTA_BEGIN:0xA1,OTA_WRITE:0xA2,OTA_END:0xA3,OTA_ABORT:0xA4,
+  AUX_BEGIN:0xA5,AUX_WRITE:0xA6,AUX_END:0xA7,AUX_ABORT:0xA8,GET_AUX_VER:0xA9,
   SCORE_ARM:0xC0,SCORE_SETP:0xC1,SCORE_GETP:0xC2,SCORE_ROSTER:0xC3,SCORE_MAC:0xC4,SCORE_BLINK:0xC5,SCORE_SETBOARD:0xC6,SCORE_GETBOARD:0xC7 };
 const CMD_NAME=Object.fromEntries(Object.entries(CMD).map(([k,v])=>[v,k]));
 const EVT={0x90:"BOOT",0x91:"STATE_CHANGED",0x92:"TARGET_REACHED",0x93:"WHEEL_DUTY_REACHED",0x94:"BALL_RELEASED",
@@ -1247,10 +1270,12 @@ async function send(opcode,payload=[],poll=false){
   }catch(e){ con("er","write: "+e.message); }
 }
 /* send and wait for the matching response (same opcode). */
-function req(opcode,payload=[],poll=false){
+function req(opcode,payload=[],poll=false,timeoutMs=0){
   return new Promise(async resolve=>{
     if(pending.has(opcode)){ clearTimeout(pending.get(opcode).timer); pending.get(opcode).resolve(null); }
-    const timer=setTimeout(()=>{ pending.delete(opcode); resolve(null); },usingPolyfill?1800:1200);
+    /* Default is the normal round trip; a caller passes more for a command the
+       firmware answers slowly (AUX_FLASH_END erases and verifies the aux). */
+    const timer=setTimeout(()=>{ pending.delete(opcode); resolve(null); },timeoutMs||(usingPolyfill?1800:1200));
     pending.set(opcode,{resolve,timer,poll});
     await send(opcode,payload,poll);
   });
@@ -1260,7 +1285,7 @@ function req(opcode,payload=[],poll=false){
 /*  FRAME HANDLER                                                    */
 /* ================================================================= */
 onFrame=(op,pl,raw)=>{
-  if((op>=0x90 && op<=0x9F) || (op>=0xB0 && op<=0xBF)){ handleEvent(op,pl); return; }   /* events 0x90-0x9F + extended 0xB0-0xBF (SOFT_LIMIT); OTA 0xA1-0xA4 are responses */
+  if((op>=0x90 && op<=0x9F) || (op>=0xB0 && op<=0xBF)){ handleEvent(op,pl); return; }   /* events 0x90-0x9F + extended 0xB0-0xBF (SOFT_LIMIT); OTA 0xA1-0xA4 and aux-flash 0xA5-0xA9 are responses */
   /* response */
   const st=pl[0], data=pl.slice(1);
   const p=pending.get(op);
@@ -1331,14 +1356,14 @@ onConn=()=>{ $("dot").classList.add("on"); $("connTxt").textContent="connected (
   pollTimer=setInterval(()=>{ if(connected) pollBadges(); },1500);
   setTimeout(pollSys,200); setTimeout(()=>pollErrors(true),400);
 };
-onDisc=()=>{ $("dot").classList.remove("on"); $("connTxt").textContent="not connected"; $("connBtn").textContent="Connect device"; con("sys","— disconnected —"); DEV_FW=null; otaVersionHint();
+onDisc=()=>{ $("dot").classList.remove("on"); $("connTxt").textContent="not connected"; $("connBtn").textContent="Connect device"; con("sys","— disconnected —"); DEV_FW=null; DEV_HW=null; $("s_hw").textContent="—"; otaVersionHint();
   if(pingTimer){clearInterval(pingTimer);pingTimer=null;} if(pollTimer){clearInterval(pollTimer);pollTimer=null;} setState(-1);
   motorDrv=null; motorDrvCfg=null; $("drvBadge").textContent="—"; $("s_drv").textContent="—"; };
 $("connBtn").onclick=async()=>{ if(connected){await linkDisconnect();return;} try{ await linkConnect(); }catch(e){ con("er","connect: "+e.message);} };
 $("transport").onchange=async()=>{ if(connected)await linkDisconnect(); kind=$("transport").value; };
 
 function setState(s){ $("stateBadge").textContent=STATE[s]!==undefined?STATE[s]:"—"; $("s_state").textContent=STATE[s]!==undefined?STATE[s]:"—"; }
-async function pollBadges(){ if(otaBusy||tuning||looping)return; const r=await req(CMD.GET_STATE,[],true); if(r&&r.status===0)setState(r.data[0]);
+async function pollBadges(){ if(otaBusy||auxBusy||tuning||looping)return; const r=await req(CMD.GET_STATE,[],true); if(r&&r.status===0)setState(r.data[0]);
   const b=await req(CMD.GET_BALLS,[],true); if(b&&b.status===0)$("ballBadge").textContent=rd32(b.data,0); }
 
 /* ================================================================= */
@@ -1393,6 +1418,12 @@ function applyMotorDrv(data,running){
 async function pollSys(){
   const v=await req(CMD.GET_FW); if(v&&v.status===0){ DEV_FW=ascii(v.data,1,v.data[0]); $("s_fw").textContent='"'+DEV_FW+'"'; otaVersionHint(); }
   const id=await req(CMD.GET_DEVID); if(id&&id.status===0) $("s_devid").textContent="0x"+rd16(id.data,0).toString(16);
+  /* Board revision. Older firmware does not know 0x1E and NACKs UNSUPPORTED — not an error, just unknown. */
+  const hw=await req(CMD.GET_HWVER);
+  if(hw&&hw.status===0&&hw.data.length>=1){ DEV_HW=hw.data[0];
+    $("s_hw").textContent="v"+(DEV_HW>>4)+"."+(DEV_HW&0x0F)+" (0x"+DEV_HW.toString(16).padStart(2,"0")+")"; }
+  else { DEV_HW=null; $("s_hw").textContent="not reported (firmware without 0x1E)"; }
+  otaVersionHint();
   const m=await req(CMD.GET_MCFG); if(m&&m.status===0){ $("s_comms").textContent=m.data[2]?"BLE":"USB"; applyMotorDrv(m.data,true); }
   const s=await req(CMD.GET_STATE); if(s&&s.status===0) setState(s.data[0]);
 }
@@ -1412,7 +1443,7 @@ async function readSensors(){
 $("sens_all").onclick=readSensors;
 $("aux_get").onclick=async()=>{ const r=await req(CMD.AUX_STATE); if(r&&r.status===0){ const d=r.data; $("aux_rb").textContent=`· feederDet ${d[0]} releaseDet ${d[1]} mech ${d[2]?"geared":"solenoid"} auxFault 0x${d[3].toString(16)} int ${d[4]}`; } else $("aux_rb").textContent="· aux ["+(r?STATUS[r.status]:"timeout")+"]"; };
 let sensTimer=null;
-$("sens_live").onchange=()=>{ if($("sens_live").checked){ sensTimer=setInterval(()=>{ if(connected&&!otaBusy&&!tuning&&!looping)readSensors(); },1000); } else if(sensTimer){ clearInterval(sensTimer); sensTimer=null; } };
+$("sens_live").onchange=()=>{ if($("sens_live").checked){ sensTimer=setInterval(()=>{ if(connected&&!otaBusy&&!auxBusy&&!tuning&&!looping)readSensors(); },1000); } else if(sensTimer){ clearInterval(sensTimer); sensTimer=null; } };
 async function pollSnap(){ const r=await req(CMD.SNAPSHOT); if(!r||r.status!==0)return; const d=r.data; let i=0;
   const state=d[i++]; const ae=rd32(d,i);i+=4; const le=rd32(d,i);i+=4;
   i+=4*4;  /* slots */
@@ -1574,6 +1605,7 @@ $("ota_abort").onclick=()=>{ send(CMD.OTA_ABORT); otaStatus("abort sent"); };
 /* OTA firmware list from the repo manifest — entries that carry an app-only image. */
 let OTA_LIST=[];
 let DEV_FW=null;   /* the device's running firmware version (GET_FW), null until connected */
+let DEV_HW=null;   /* board revision byte from GET_HW_VERSION (0x1E), null until read */
 /* "1.0" / "v1.2.3" -> [1,0] / [1,2,3]; non-numeric parts are ignored. */
 function verParts(s){ return String(s||"").trim().replace(/^v/i,"").split(/[.\-_]/).map(x=>parseInt(x,10)).filter(n=>!isNaN(n)); }
 /* -1 a<b, 0 equal, 1 a>b, comparing numeric parts left to right (missing = 0). */
@@ -1584,6 +1616,13 @@ function otaVersionHint(){
   const sel=$("otaSel"); const fw=(OTA_LIST.length&&sel)?OTA_LIST[+sel.value]:null;
   if(!fw||!fw.version){ el.textContent=""; el.style.color=""; return; }
   if(!connected||!DEV_FW){ el.textContent="Repo v"+fw.version+" — connect to compare with the device's running version."; el.style.color=""; return; }
+  /* Firmware major tracks the board: 1.x images are for V1.x boards, 2.x for V2.x.
+     Catch a cross-revision pick BEFORE the version compare, which would otherwise
+     call 1.0.1 -> 2.0.0 an ordinary "update". */
+  const selMajor=verParts(fw.version)[0]||0, hwMajor=(DEV_HW===null)?0:(DEV_HW>>4);
+  if(hwMajor&&selMajor&&selMajor!==hwMajor){
+    el.textContent="WRONG IMAGE for this machine — it reports v"+hwMajor+".x hardware, the selected image is v"+fw.version+". Pick the "+hwMajor+".x binary.";
+    el.style.color="var(--bad)"; return; }
   const c=cmpVer(DEV_FW,fw.version);
   if(c<0){ el.textContent="UPDATE AVAILABLE — device v"+DEV_FW+" → repo v"+fw.version+". Set state IDLE, then Flash."; el.style.color="var(--warn)"; }
   else if(c>0){ el.textContent="Repo v"+fw.version+" is OLDER than the device (v"+DEV_FW+") — flashing it would downgrade."; el.style.color="var(--bad)"; }
@@ -1651,6 +1690,131 @@ $("ota_flash").onclick=async()=>{
     otaPct(0);
   }finally{
     otaBusy=false; $("ota_flash").disabled=false; $("otaFile").disabled=false; $("pingChk").checked=wasPing;
+  }
+};
+
+/* ================================================================= */
+/*  AUX (CH32) FIRMWARE UPDATE OVER SWIO                             */
+/* ================================================================= */
+/* The console parses the MounRiver .hex into a raw binary; the ESP programs the
+   aux over SWIO. Same BEGIN / WRITE / END shape as the ESP OTA path above. */
+const CH32_FLASH_SIZE=16*1024;      /* CH32V003 code flash.                      */
+const CH32_FLASH_BASE=0x08000000;   /* CPU-view alias the linker may emit.        */
+
+/* Parse Intel HEX to a gap-filled raw image. Mirrors tools/hex2bin.py: verifies
+   every checksum, handles record types 00/01/02/04, folds the 0x08000000 alias
+   down to 0, fills gaps with 0xFF, and refuses anything that does not start at 0
+   or does not fit the 16 KB flash. Throws with a line number on any problem. */
+function parseIntelHex(text){
+  const mem=new Map();
+  let base=0, sawEof=false, minAddr=null, maxAddr=null;
+  const lines=text.split(/\r?\n/);
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i].trim();
+    if(!line) continue;
+    if(line[0]!==":") throw new Error("line "+(i+1)+": does not start with ':'");
+    if(line.length<11 || (line.length%2)!==1) throw new Error("line "+(i+1)+": bad record length");
+    const bytes=[];
+    for(let k=1;k<line.length;k+=2){
+      const v=parseInt(line.substr(k,2),16);
+      if(isNaN(v)) throw new Error("line "+(i+1)+": not hex");
+      bytes.push(v);
+    }
+    const count=bytes[0], addr=(bytes[1]<<8)|bytes[2], type=bytes[3];
+    if(bytes.length!==count+5) throw new Error("line "+(i+1)+": byte count does not match");
+    let sum=0; for(const v of bytes) sum=(sum+v)&0xFF;
+    if(sum!==0) throw new Error("line "+(i+1)+": checksum error");
+    const data=bytes.slice(4,4+count);
+    if(type===0x00){
+      for(let k=0;k<count;k++){
+        let a=base+addr+k;
+        if(a>=CH32_FLASH_BASE) a-=CH32_FLASH_BASE;
+        mem.set(a,data[k]);
+        if(minAddr===null||a<minAddr) minAddr=a;
+        if(maxAddr===null||a>maxAddr) maxAddr=a;
+      }
+    }
+    else if(type===0x01){ sawEof=true; break; }
+    else if(type===0x02){ base=((data[0]<<8)|data[1])<<4; }
+    else if(type===0x04){ base=((data[0]<<8)|data[1])<<16; }
+    else if(type===0x03||type===0x05){ /* Start-address records carry no flash data. */ }
+    else throw new Error("line "+(i+1)+": unsupported record type 0x"+type.toString(16));
+  }
+  if(!sawEof)        throw new Error("no EOF record (:00000001FF) — truncated file?");
+  if(minAddr===null) throw new Error("no data records found");
+  if(minAddr!==0)    throw new Error("image starts at 0x"+minAddr.toString(16)+", not 0 — wrong link address?");
+  const size=maxAddr+1;
+  if(size>CH32_FLASH_SIZE) throw new Error("image is "+size+" bytes, over the 16 KB CH32 flash");
+  const out=new Uint8Array(size).fill(0xFF);
+  for(const [a,v] of mem) out[a]=v;
+  return out;
+}
+
+const AUX_CHUNK=60;              /* Payload bytes per AUX_FLASH_WRITE.            */
+const AUX_END_TIMEOUT_MS=20000;  /* END blocks the ESP: erase+program+verify+1 s boot. */
+let auxBusy=false;
+const auxStatus=t=>$("aux_status").textContent=t;
+const auxPct=p=>{ $("aux_bar").style.width=p+"%"; $("aux_pct").textContent=p+"%"; };
+const auxVerText=v=>"v"+(v>>4)+"."+(v&0x0F);
+
+$("aux_abort").onclick=()=>{ send(CMD.AUX_ABORT); auxStatus("abort sent"); };
+
+$("aux_ver").onclick=async()=>{
+  const out=$("aux_verout");
+  const r=await req(CMD.GET_AUX_VER);
+  if(!r||r.status!==0){ out.textContent="["+(r?STATUS[r.status]:"timeout")+"]"; out.style.color="var(--bad)"; return; }
+  const id=r.data[0], fw=r.data[1], exp=r.data[2];
+  out.textContent="DEVICE_ID 0x"+id.toString(16).padStart(2,"0")+"  fw "+auxVerText(fw)+"  (this build expects "+auxVerText(exp)+")";
+  out.style.color=(fw===exp)?"var(--ok)":"var(--warn)";
+};
+
+$("aux_flash").onclick=async()=>{
+  if(auxBusy) return;
+  if(!connected){ auxStatus("not connected"); return; }
+  const file=$("auxFile").files[0];
+  if(!file){ auxStatus("pick the CH32 .hex file first"); return; }
+
+  /* Parse before touching the device, so a bad file costs nothing. */
+  let buf;
+  try{ buf=parseIntelHex(await file.text()); }
+  catch(e){ auxStatus("hex parse failed — "+e.message); return; }
+  const total=buf.length;
+
+  auxBusy=true; $("aux_flash").disabled=true; $("auxFile").disabled=true;
+  /* The ESP blocks for seconds inside AUX_FLASH_END, so stop our own chatter --
+     a backed-up command queue would only earn BUSY replies. pollBadges and the
+     sensor poll already stand down on auxBusy. */
+  const wasPing=$("pingChk").checked; $("pingChk").checked=false;
+  try{
+    auxPct(0); auxStatus("begin: "+total+" bytes from "+file.name+"...");
+    let r=await req(CMD.AUX_BEGIN,[...u32(total)]);
+    if(!r||r.status!==0){ auxStatus("AUX_FLASH_BEGIN ["+(r?STATUS[r.status]:"timeout")+"] — device must be in IDLE or FAULT"); throw 0; }
+
+    let sent=0;
+    while(sent<total){
+      const end=Math.min(sent+AUX_CHUNK,total);
+      r=await req(CMD.AUX_WRITE,Array.from(buf.subarray(sent,end)),true);   /* poll=true -> muted log */
+      if(!r||r.status!==0){ auxStatus("AUX_FLASH_WRITE at "+sent+" ["+(r?STATUS[r.status]:"timeout")+"]"); throw 0; }
+      sent=end;
+      auxPct(Math.floor(sent*100/total));
+      if((sent%(AUX_CHUNK*20))===0||sent===total) auxStatus("writing "+sent+"/"+total+" bytes...");
+    }
+
+    auxStatus("erasing, programming and verifying the aux — up to ~4 s, do not disconnect...");
+    r=await req(CMD.AUX_END,[],false,AUX_END_TIMEOUT_MS);
+    if(!r||r.status!==0){ auxStatus("AUX_FLASH_END ["+(r?STATUS[r.status]:"timeout")+"]"); throw 0; }
+
+    auxPct(100);
+    const id=r.data[0], fw=r.data[1], exp=r.data[2];
+    auxStatus("done — aux DEVICE_ID 0x"+id.toString(16).padStart(2,"0")+", fw "+auxVerText(fw)
+              +(fw!==exp?("  WARNING: this build expects "+auxVerText(exp)):""));
+    $("aux_verout").textContent="fw "+auxVerText(fw);
+    $("aux_verout").style.color=(fw===exp)?"var(--ok)":"var(--warn)";
+  }catch(e){
+    try{ await send(CMD.AUX_ABORT); }catch(_){}
+    auxPct(0);
+  }finally{
+    auxBusy=false; $("aux_flash").disabled=false; $("auxFile").disabled=false; $("pingChk").checked=wasPing;
   }
 };
 
