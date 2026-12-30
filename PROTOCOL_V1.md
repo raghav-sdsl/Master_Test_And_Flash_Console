@@ -1,8 +1,11 @@
-# SD_MasterController — PC ↔ Controller Protocol
+# SD_MasterController — PC ↔ Controller Protocol (V1.x hardware)
 
 **Device:** Phantom Master Controller (customer-facing name **SD_MasterController**), ESP32-S3 main MCU.
 **Role:** the PC is the brain; the controller executes commands and reports events.
 **Status:** command/event catalog is **frozen** — opcodes are fixed unless changed deliberately.
+**Hardware:** this document covers **V1.x boards** — the revision with **no** CH32 SWIO aux-flashing line.
+Firmware built for it answers `0x11` to `GET_HW_VERSION` (0x1E). The aux-flash group (0xA5–0xA9) does not exist
+in this firmware and answers `0x03 UNSUPPORTED`. For V2.x boards, which add it, see `PROTOCOL_V2.md`.
 
 > This document is the human / PC-team reference. It is regenerated from the firmware's
 > protocol definitions on request. Multi-byte values are **big-endian**.
@@ -20,9 +23,10 @@ Only one link is active at a time. The mode button on the machine (via the aux M
 USB ⇄ BLE; the controller broadcasts `EVT_MODE_BUTTON` on the current link before switching.
 
 **Keep-alive:** the controller suppresses all outbound frames until the PC link is up, and treats the link as down
-if no valid frame arrives within **2000 ms**. Send any command (e.g. `PING`) at least that often (≈ every 500 ms
-is the usual rate) to hold the link. On timeout the controller stops all motion, aborts any calibration/ball
-sequence, and returns to IDLE (a machine in FAULT stays in FAULT), emitting `EVT_STATE_CHANGED` with reason 1.
+if no valid frame arrives within **5000 ms** (`HOSTLINK_LINK_TIMEOUT_MS`). Send any command (e.g. `PING`) at least
+that often (≈ every 500 ms is the rate the console uses) to hold the link. On timeout the controller stops all
+motion, aborts any calibration/ball sequence, and returns to IDLE (a machine in FAULT stays in FAULT), emitting
+`EVT_STATE_CHANGED` with reason 1.
 
 `HOSTLINK_MAX_PAYLOAD` = **240 bytes**.
 
@@ -102,7 +106,7 @@ Payloads shown as `request → response data` (the response's leading STATUS byt
 | Op | Name | Request → Response |
 |----|------|--------------------|
 | 01 | PING | — → — |
-| 02 | GET_FW_VERSION | — → `versionLen u8, versionChars...` (ASCII, length-prefixed, e.g. `"1.1"`) |
+| 02 | GET_FW_VERSION | — → `versionLen u8, versionChars...` (ASCII, length-prefixed, e.g. `"1.0.3"` — `PROJECT_VER`, identical on both products) |
 | 03 | GET_DEVICE_ID | — → `deviceId u16` |
 | 04 | GET_STATE | — → `state u8` |
 | 05 | SET_STATE | `state u8` → — (into IDLE ⇒ stop all motion + abort ball sequence) |
@@ -117,14 +121,14 @@ Payloads shown as `request → response data` (the response's leading STATUS byt
 | 0E | GET_BALL_COUNT | — → `count u32` |
 | 0F | SET_BALL_COUNT | `magic u32, count u32` → — (developer only) |
 
-### Config / Admin (0x10–0x1D)
+### Config / Admin (0x10–0x1E)
 
 | Op | Name | Request → Response |
 |----|------|--------------------|
 | 10 | SET_SLOT_CONFIG | `slot u8, capFlags u8, encoderDipAddr u8` → — — `BAD_PARAM` for a bad slot/DIP address **or** for `hasEncoder` while the wheel driver is PMDC (the encoders and the PMDC board share the one RS485 port). A rejected request leaves the slot unchanged. |
 | 11 | GET_SLOT_CONFIG | `slot u8` → `capFlags u8, encoderDipAddr u8` |
-| 12 | SET_MACHINE_CONFIG | `releaseMechanism u8, spanPctPreferredFb u8, defaultCommsMode u8, autoScoringEnabled u8, wheelDriver u8` → — (shorter frames are tolerated: a missing 4th / 5th byte keeps the stored value. Send `wheelDriver` **only** when the operator picked a driver, so a plain Set can never flip a PMDC machine back to BLDC.) |
-| 13 | GET_MACHINE_CONFIG | — → `releaseMechanism u8, spanPctPreferredFb u8, defaultCommsMode u8, autoScoringEnabled u8, wheelDriver u8` (5 bytes; firmware < 1.2 returned 4 — treat a 4-byte reply as BLDC) |
+| 12 | SET_MACHINE_CONFIG | `releaseMechanism u8, spanPctPreferredFb u8, defaultCommsMode u8, autoScoringEnabled u8, wheelDriver u8` → — (shorter frames are tolerated: a missing 4th / 5th byte keeps the stored value. Send `wheelDriver` **only** when the operator picked one, so a plain Set can never flip a PMDC machine back to BLDC.) |
+| 13 | GET_MACHINE_CONFIG | — → `releaseMechanism u8, spanPctPreferredFb u8, defaultCommsMode u8, autoScoringEnabled u8, wheelDriver u8` (5 bytes; a 4-byte reply means firmware < 1.2 — treat it as BLDC) |
 | 14 | SET_PID_GAINS | `slot u8, kp u16, ki u16, kd u16, dutyFloor u8, dutyCeiling u8, deadband u16` → — |
 | 15 | GET_PID_GAINS | `slot u8` → `kp u16, ki u16, kd u16, dutyFloor u8, dutyCeiling u8, deadband u16` |
 | 16 | **SET_CURRENT_THRESHOLDS** | `thr[4] u16 (RW,LW,TILT,PAN, raw counts)` → — — **8-byte payload** |
@@ -135,6 +139,7 @@ Payloads shown as `request → response data` (the response's leading STATUS byt
 | 1B | GET_SPAN_PCT_FEEDBACK | `slot u8` → `feedbackSource u8` |
 | 1C | SET_MOTOR_INVERT | `slot u8, invert u8 (0/1)` → — — per-slot motor-direction invert for a mechanically reversed slot. Flips **only** the motor output; limits, soft limits and PID still reason in the logical direction. Applied live (the slot is stopped first); `SAVE_CONFIG` to persist. |
 | 1D | GET_MOTOR_INVERT | `slot u8` → `invert u8` |
+| 1E | **GET_HW_VERSION** | — → `hardwareVersion u8` — packed revision: high nibble major, low nibble minor (`0x11` = V1.1, `0x20` = V2.0). No payload, cannot fail. Served in every state except INIT. |
 
 > **`capFlags` bits (0x10/0x11):** b0 present, b1 hasEncoder, b2 hasPot, b3 hasLowLimitSwitch, b4 hasHighLimitSwitch, b5 pidEnabled.
 >
@@ -151,6 +156,19 @@ Payloads shown as `request → response data` (the response's leading STATUS byt
 > The PMDC board and the angle encoders share the one RS485 port, so they are mutually exclusive:
 > `SET_MACHINE_CONFIG` with `wheelDriver = 1` is `BAD_PARAM` while any slot has `hasEncoder`, and
 > `SET_SLOT_CONFIG` with `hasEncoder` is `BAD_PARAM` while the driver is PMDC. Clear one before setting the other.
+> Both checks live in the config store, so they apply however the value arrives.
+>
+> **`GET_HW_VERSION` (0x1E):** which board revision this firmware image was **built for**. It is a compile-time
+> constant (`CONFIG_HW_VERSION`), not a stored setting — there is no SET, and a factory reset cannot change it.
+> Read it before starting an OTA and send the matching binary: **major 1 → the 1.x image, major 2 → the 2.x image**.
+> Because it is baked into the image, it describes the build rather than the PCB: a board already carrying the
+> wrong binary reports that wrong binary's revision. It tells you what is running, not what the hardware is.
+>
+> **`motorInvert` (0x1C/0x1D) defaults to false on every slot, on both products.** A mechanically mirrored machine
+> is corrected in its own build's PWM pin map (the forward/reverse GPIO pair is swapped) rather than by this flag,
+> so do not read `invert = 0` as "this machine is not mirrored". The flag stays available for a one-off slot that
+> is wired backwards. **Units commissioned before firmware 1.0.3 may still have `invert = 1` stored**; on a build
+> whose pin map is already swapped that double-inverts the slot, so clear it (or `FACTORY_RESET`) after updating.
 
 ### Calibration (0x20–0x2C) — 0x21/0x23 skipped (reserved SOF/EOF bytes)
 
@@ -309,6 +327,29 @@ Payloads shown as `request → response data` (the response's leading STATUS byt
 
 ---
 
+## 5a. Products (which machine am I talking to?)
+
+Two machines share this protocol and this hardware revision, built from **separate firmware trees**:
+
+| | Entertainment | Professional |
+|---|---|---|
+| Actuator feedback | standard actuators, **no** position feedback | **pot** actuators (ADC position feedback) |
+| Wheel motors | PMDC or BLDC | BLDC |
+| Limit switches | both ends, all 4 slots | both ends, all 4 slots |
+| Default `deviceId` | **`0x0001`** | **`0x0002`** |
+| Default `wheelDriver` | **1 (PMDC)** | **0 (BLDC/VESC)** |
+| Default `capFlags` `hasPot` | 0 | **1** |
+
+`GET_FW_VERSION` is **the same on both** (`PROJECT_VER`, e.g. `1.0.3`) and `GET_HW_VERSION` reports the board, not
+the product — so neither identifies the machine. To tell them apart, read `GET_DEVICE_ID` (0x03); on a unit that has
+never been assigned an id it still carries its build's default, 1 or 2. For a unit whose id the operator has since
+changed, infer the product from `GET_SLOT_CONFIG` (0x11) instead: `hasPot` set on the slots means Professional.
+
+These are only **defaults** — every flag in the table is settable at runtime, so a configured machine can deviate
+from its build. Treat them as the starting state of a factory-reset unit, not as a guarantee.
+
+---
+
 ## 6. Events (controller → PC, unsolicited)
 
 | Op | Name | Payload |
@@ -357,7 +398,7 @@ count; the other IR (if fitted) reports `EVT_FEEDER_IR` only and does not count.
 **commsMode:** 0 USB · 1 BLE.
 **countSource:** 0 RELEASE_IR · 1 FEEDER_IR.
 **magnet:** 0 none · 1 detected · 2 weak · 3 strong.
-**EVT_STATE_CHANGED reason:** 0 commanded (SET_STATE) · 1 link-timeout (no frame for 2 s, or DTR off) · 2 fatal-fault · 3 fault-cleared · 4 calibration (started/finished) · 5 startup.
+**EVT_STATE_CHANGED reason:** 0 commanded (SET_STATE) · 1 link-timeout (no frame for 5 s, or DTR off) · 2 fatal-fault · 3 fault-cleared · 4 calibration (started/finished) · 5 startup.
 **EVT_CAL_FAILED reason:** 0 none · 1 no-limits · 2 no-feedback · 3 timeout · 4 encoder · 5 aborted.
 **EVT_ENCODER_FAULT reason:** 0 none · 1 timeout · 2 crc · 3 magnet · 4 bad-value.
 
@@ -429,13 +470,19 @@ unit — pot counts or encoder tenths-of-a-degree); travelTimeMs (reverse HIGH�
 **Machine-wide:** releaseMechanism; `currentThreshold[4]` (raw counts, pushed to the aux MCU at boot and on change);
 spanPreferredFeedback; hasFeederIr; hasReleaseIr; ballReleaseCountSource; defaultCommsMode; deviceId;
 autoScoringEnabled; ballReleaseMs; feederDuty; **wheelDriver** (0 BLDC/VESC, 1 PMDC — read once at boot).
-Per slot also: **motorInvert**.
+Per slot also: **motorInvert** (defaults false on both products — see §5).
+
+**Build-time defaults differ by product** (§5a): `deviceId` starts at 1 on Entertainment and 2 on Professional, and
+`wheelDriver` at PMDC and BLDC respectively. The id is seeded into `machine_id` on first boot only, so a unit that
+already has one keeps it — use `SET_DEVICE_ID` (0x0D) to change it.
 
 > The over-current **debounce is no longer stored or configurable** — it is a fixed constant in the aux MCU
 > firmware. (Removed from the config blob; see `SET`/`GET_CURRENT_THRESHOLDS`.)
 
 **`CONFIG_VERSION` = 2** (machine blob) and **`SCORING_CONFIG_VERSION` = 1** (scoring blob). Both were reset with
-firmware 1.0 so everything starts from there; v2 added `wheelDriver`. A blob written by older firmware fails the
+firmware 1.0 so everything starts from there; v2 added `wheelDriver`. The board revision is **not** stored here: it
+is the compile-time `CONFIG_HW_VERSION` macro, read back with `GET_HW_VERSION` (0x1E), so there is nothing to
+commission and a factory reset cannot lose it. A blob written by older firmware fails the
 version (or size) check on load, so the controller falls back to defaults and saves them — i.e. after flashing a
 version that changed the blob, each device **resets to default config once** and the operator should re-apply and
 `SAVE_CONFIG` their settings. The device id (`machine_id`) and ball count (`machine_life`) are never affected.
@@ -448,7 +495,8 @@ persist and are re-learned only on an explicit auto-cal or manual-save.
 ## 10. Interfacing checklist
 
 1. Open the link (USB CDC or BLE `0x0180`/`0xDEAD`) and send `PING` (0x01); expect STATUS 0x00.
-2. Poll `GET_FW_VERSION` (0x02) and `GET_STATE` (0x04); send a frame at least every 2000 ms (≈ every 500 ms) to hold the link.
+2. Poll `GET_FW_VERSION` (0x02) and `GET_STATE` (0x04); send a frame at least every 5000 ms (≈ every 500 ms) to hold the link.
 3. Drive the machine with `SET_STATE` into TEST or RUNNING as appropriate (note the per-state gating in §4).
 4. Listen for events (§6) at all times — they are unsolicited and share the link with responses.
 5. Persist any config change with `SAVE_CONFIG` (0x08).
+6. Before any OTA, read `GET_HW_VERSION` (0x1E) and send only the image whose major version matches.
