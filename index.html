@@ -1597,7 +1597,9 @@ $("cfg_save").onclick=()=>send(CMD.SAVE);
 $("cfg_factory").onclick=()=>{ if(confirm("FACTORY_RESET wipes config to defaults. Continue?")) send(CMD.FACTORY,[...MAGIC]); };
 
 /* ---- OTA uploader ---- */
-const OTA_CHUNK=60;
+const OTA_CHUNK=60;               /* Safe chunk: BLE, and older firmware with a 64-byte payload limit. */
+const OTA_CHUNK_USB=240;          /* USB chunk: the firmware's HOSTLINK_MAX_PAYLOAD. */
+const OTA_BEGIN_TIMEOUT_MS=15000; /* OTA_BEGIN replies only after the flash area is erased. */
 let otaBusy=false;
 const otaStatus=t=>$("ota_status").textContent=t;
 const otaPct=p=>{ $("ota_bar").style.width=p+"%"; $("ota_pct").textContent=p+"%"; };
@@ -1670,16 +1672,25 @@ $("ota_flash").onclick=async()=>{
   const wasPing=$("pingChk").checked; $("pingChk").checked=false;   /* OTA traffic feeds the watchdog itself. */
   try{
     otaPct(0); otaStatus(`begin: ${total} bytes...`);
-    let r=await req(CMD.OTA_BEGIN,[...u32(total)]);
+    let r=await req(CMD.OTA_BEGIN,[...u32(total)],false,OTA_BEGIN_TIMEOUT_MS);
     if(!r||r.status!==0){ otaStatus("OTA_BEGIN ["+(r?STATUS[r.status]:"timeout")+"] — device must be in IDLE"); throw 0; }
-    let sent=0;
+    let sent=0, chunk=(kind==="usb")?OTA_CHUNK_USB:OTA_CHUNK;
     while(sent<total){
-      const end=Math.min(sent+OTA_CHUNK,total);
+      const end=Math.min(sent+chunk,total);
       r=await req(CMD.OTA_WRITE,Array.from(buf.subarray(sent,end)),true);  /* poll=true -> muted log */
+      /* Older firmware drops a frame over 64 payload bytes without writing it.
+         If the very first large chunk gets no reply (or a frame error), go back
+         to 60 bytes. The zeros push the device's parser out of any half-read
+         frame, so the retry starts clean. */
+      if(sent===0&&chunk>OTA_CHUNK&&(!r||r.status===5)){
+        chunk=OTA_CHUNK; otaStatus("large chunks not accepted, using "+chunk+" bytes...");
+        await linkWrite(new Uint8Array(80)); await new Promise(done=>setTimeout(done,100));
+        continue;
+      }
       if(!r||r.status!==0){ otaStatus("OTA_WRITE at "+sent+" ["+(r?STATUS[r.status]:"timeout")+"]"); throw 0; }
       sent=end;
       otaPct(Math.floor(sent*100/total));
-      if((sent%(OTA_CHUNK*100))===0||sent===total) otaStatus(`writing ${sent}/${total} bytes...`);
+      if((sent%(chunk*100))===0||sent===total) otaStatus(`writing ${sent}/${total} bytes...`);
     }
     otaStatus("validating + committing...");
     r=await req(CMD.OTA_END);
