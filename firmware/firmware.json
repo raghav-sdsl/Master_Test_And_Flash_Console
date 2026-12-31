@@ -31,6 +31,14 @@
       "version": "SD_ASNODE_V1.0",
       "chip": "ESP32-C3",
       "files": [ { "path": "node/Node-merged.bin", "offset": "0x0" } ]
+    },
+    {
+      "name": "Master — Entertainment",
+      "target": "master",
+      "version": "1.2.0",
+      "chip": "ESP32-S3",
+      "files": [ { "path": "master/MasterController_Entertainment_V1.2.0_Merged.bin", "offset": "0x0" } ],
+      "app": "master-app/MasterController_Entertainment_V1.2.0.bin"
     }
   ]
 }
