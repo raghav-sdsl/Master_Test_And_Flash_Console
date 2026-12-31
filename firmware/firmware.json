@@ -4,26 +4,26 @@
     {
       "name": "Master — Entertainment",
       "target": "master",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "chip": "ESP32-S3",
-      "files": [ { "path": "master/MasterController_Entertainment_V1.0.3_Merged.bin", "offset": "0x0" } ],
-      "app": "master-app/MasterController_Entertainment_V1.0.3.bin"
+      "files": [ { "path": "master/MasterController_Entertainment_V1.0.4_Merged.bin", "offset": "0x0" } ],
+      "app": "master-app/MasterController_Entertainment_V1.0.4.bin"
     },
     {
       "name": "Master — Entertainment_Pixel",
       "target": "master",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "chip": "ESP32-S3",
-      "files": [ { "path": "master/MasterController_Entertainment_Pixel_V1.0.3_Merged.bin", "offset": "0x0" } ],
-      "app": "master-app/MasterController_Entertainment_Pixel_V1.0.3.bin"
+      "files": [ { "path": "master/MasterController_Entertainment_Pixel_V1.0.4_Merged.bin", "offset": "0x0" } ],
+      "app": "master-app/MasterController_Entertainment_Pixel_V1.0.4.bin"
     },
     {
       "name": "Master — Professional",
       "target": "master",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "chip": "ESP32-S3",
-      "files": [ { "path": "master/MasterController_Professional_V1.0.3_Merged.bin", "offset": "0x0" } ],
-      "app": "master-app/MasterController_Professional_V1.0.3.bin"
+      "files": [ { "path": "master/MasterController_Professional_V1.0.4_Merged.bin", "offset": "0x0" } ],
+      "app": "master-app/MasterController_Professional_V1.0.4.bin"
     },
     {
       "name": "Scoring Node",
