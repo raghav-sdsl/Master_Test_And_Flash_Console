@@ -39,6 +39,22 @@
       "chip": "ESP32-S3",
       "files": [ { "path": "master/MasterController_Entertainment_V1.2.0_Merged.bin", "offset": "0x0" } ],
       "app": "master-app/MasterController_Entertainment_V1.2.0.bin"
+    },
+    {
+      "name": "Master — Entertainment_Pixel",
+      "target": "master",
+      "version": "1.2.0",
+      "chip": "ESP32-S3",
+      "files": [ { "path": "master/MasterController_Entertainment_Pixel_V1.2.0_Merged.bin", "offset": "0x0" } ],
+      "app": "master-app/MasterController_Entertainment_Pixel_V1.2.0.bin"
+    },
+    {
+      "name": "Master — Professional",
+      "target": "master",
+      "version": "1.2.0",
+      "chip": "ESP32-S3",
+      "files": [ { "path": "master/MasterController_Professional_V1.2.0_Merged.bin", "offset": "0x0" } ],
+      "app": "master-app/MasterController_Professional_V1.2.0.bin"
     }
   ]
 }
